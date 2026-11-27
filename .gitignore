@@ -10,12 +10,12 @@ ipch/
 # ---- Build output ----
 /x64/
 /x86/
-/SSGI_Demo/x64/
-/SSGI_Demo/x86/
 /[Dd]ebug/
 /[Rr]elease/
-/SSGI_Demo/[Dd]ebug/
-/SSGI_Demo/[Rr]elease/
+/OpenGL_SSGI/x64/
+/OpenGL_SSGI/x86/
+/OpenGL_SSGI/[Dd]ebug/
+/OpenGL_SSGI/[Rr]elease/
 /[Bb]in/
 /[Oo]bj/
 
@@ -35,12 +35,12 @@ ipch/
 *.lib
 
 # ---- Exceptions ----
-!Dependencies/**/*.lib
-!Dependencies/**/*.dll
-!Resources/**/*.obj
+!OpenGL_SSGI/Dependencies/**/*.lib
+!OpenGL_SSGI/Dependencies/**/*.dll
+!OpenGL_SSGI/Resources/**/*.obj
 
 # ---- Large assets ----
-Resources/Models/sponza/
+OpenGL_SSGI/Resources/Models/sponza/
 
 # ---- ImGui ----
 imgui.ini
