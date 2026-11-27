@@ -1,0 +1,41 @@
+/***
+ * SSGI Demo - Real-time Screen-Space Global Illumination (OpenGL 4.6)
+ * File        : GeometryBuffer.h
+ * Description : Author : Saurav Sikarwar
+ * Author      : Saurav Sikarwar
+ * Contact     : sauravsikarwar28@hotmail.com
+ * Copyright (c) 2026 Saurav Sikarwar. Licensed under the MIT License (see LICENSE).
+ */
+#pragma once
+#include "afx.h"
+
+class GeometryBuffer
+{
+public:
+	GeometryBuffer();
+	~GeometryBuffer();
+
+	void Initialize();
+	void Bind();
+	void Unbind();
+
+	void WriteDepth();
+
+	//GLuint GetPositionTexture();
+	GLuint GetNormalTexture();
+	GLuint GetAlbedoTexture();
+	GLuint GetDepthTexture();
+	GLuint GetSpecColorTexture();
+	GLuint GetMotionTexture();
+
+	GLuint GetFBO();
+private:
+	GLuint mFBO;
+
+	//GLuint mTexture_Position;
+	GLuint mTexture_Normal;
+	GLuint mTexture_Albedo;
+	GLuint mTexture_Depth;
+	GLuint mTexture_SpecColor;
+	GLuint mTexture_Motion;
+};

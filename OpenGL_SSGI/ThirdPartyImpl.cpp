@@ -1,0 +1,7 @@
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define TINYOBJLOADER_IMPLEMENTATION
+#define TINYGLTF_IMPLEMENTATION
+
+#include "tiny_obj_loader.h"
+#include "tiny_gltf.h"

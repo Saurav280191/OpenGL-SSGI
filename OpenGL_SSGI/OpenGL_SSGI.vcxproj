@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{c1394ed2-6531-44f8-bbd8-e0d998fab2c5}</ProjectGuid>
+    <RootNamespace>FirstTriangle</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <IncludePath>$(ProjectDir);$(ProjectDir)Dependencies;$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(ProjectDir)Dependencies\GLM;$(ProjectDir)Dependencies\STB;$(ProjectDir)Dependencies\imgui;$(ProjectDir)Dependencies\imgui\backends;$(ProjectDir)Dependencies\ImGuizmo;$(ProjectDir)Dependencies\include;$(ProjectDir)Core;$(ProjectDir)ModelLoading;$(ProjectDir)Utility;$(ProjectDir)Renderer;$(ProjectDir)SceneManager;$(ProjectDir)Geometry;$(ProjectDir)Components;$(ProjectDir)UI;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <IncludePath>$(ProjectDir);$(ProjectDir)Dependencies;$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(ProjectDir)Dependencies\GLM;$(ProjectDir)Dependencies\STB;$(ProjectDir)Dependencies\imgui;$(ProjectDir)Dependencies\imgui\backends;$(ProjectDir)Dependencies\ImGuizmo;$(ProjectDir)Dependencies\include;$(ProjectDir)Core;$(ProjectDir)ModelLoading;$(ProjectDir)Utility;$(ProjectDir)Renderer;$(ProjectDir)Geometry;$(ProjectDir)UI;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <IncludePath>$(ProjectDir);$(ProjectDir)Dependencies;$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(ProjectDir)Dependencies\GLM;$(ProjectDir)Dependencies\STB;$(ProjectDir)Dependencies\imgui;$(ProjectDir)Dependencies\imgui\backends;$(ProjectDir)Dependencies\ImGuizmo;$(ProjectDir)Dependencies\include;$(ProjectDir)Core;$(ProjectDir)ModelLoading;$(ProjectDir)Utility;$(ProjectDir)Renderer;$(ProjectDir)Geometry;$(ProjectDir)UI;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <IncludePath>$(ProjectDir);$(ProjectDir)Dependencies;$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(ProjectDir)Dependencies\GLM;$(ProjectDir)Dependencies\STB;$(ProjectDir)Dependencies\imgui;$(ProjectDir)Dependencies\imgui\backends;$(ProjectDir)Dependencies\ImGuizmo;$(ProjectDir)Dependencies\include;$(ProjectDir)Core;$(ProjectDir)ModelLoading;$(ProjectDir)Utility;$(ProjectDir)Renderer;$(ProjectDir)SceneManager;$(ProjectDir)Geometry;$(ProjectDir)Components;$(ProjectDir)UI;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)Dependencies\GLFW;$(ProjectDir)Dependencies\GLEW;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>opengl32.lib;glfw3.lib;glew32.lib;gdi32.lib;user32.lib;shell32.lib;/NODEFAULTLIB:MSVCRT;%(AdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>opengl32.lib;glfw3.lib;glew32.lib;gdi32.lib;user32.lib;shell32.lib;%(AdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>opengl32.lib;glfw3.lib;glew32.lib;gdi32.lib;user32.lib;shell32.lib;/NODEFAULTLIB:MSVCRT;%(AdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>echo Copying Resource folder...
+
+xcopy "$(ProjectDir)Resources" "$(TargetDir)Resources" /E /I /Y
+
+echo Done.</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>opengl32.lib;glfw3.lib;glew32.lib;gdi32.lib;user32.lib;shell32.lib;%(AdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>echo Copying Resource folder...
+
+xcopy "$(ProjectDir)Resources" "$(TargetDir)Resources" /E /I /Y
+
+echo Done.</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="Application.cpp" />
+    <ClCompile Include="Components\FrameBuffer.cpp" />
+    <ClCompile Include="Components\PointShadowMap.cpp" />
+    <ClCompile Include="Components\ShadowMap.cpp" />
+    <ClCompile Include="Components\GeometryBuffer.cpp" />
+    <ClCompile Include="Core\Factory.cpp" />
+    <ClCompile Include="Core\GameObject.cpp" />
+    <ClCompile Include="Core\Node.cpp" />
+    <ClCompile Include="Core\Texture.cpp" />
+    <ClCompile Include="Core\TextureManager.cpp" />
+    <ClCompile Include="Core\Transform.cpp" />
+    <ClCompile Include="Core\VertexArray.cpp" />
+    <ClCompile Include="Dependencies\ImGuizmo\ImGuizmo.cpp" />
+    <ClCompile Include="Dependencies\imgui\backends\imgui_impl_glfw.cpp" />
+    <ClCompile Include="Dependencies\imgui\backends\imgui_impl_opengl3.cpp" />
+    <ClCompile Include="Dependencies\imgui\imgui.cpp" />
+    <ClCompile Include="Dependencies\imgui\imgui_demo.cpp" />
+    <ClCompile Include="Dependencies\imgui\imgui_draw.cpp" />
+    <ClCompile Include="Dependencies\imgui\imgui_tables.cpp" />
+    <ClCompile Include="Dependencies\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="Geometry\Circle.cpp" />
+    <ClCompile Include="Geometry\Cube.cpp" />
+    <ClCompile Include="Geometry\Cylinder.cpp" />
+    <ClCompile Include="Geometry\FullScreenQuad.cpp" />
+    <ClCompile Include="Geometry\Line.cpp" />
+    <ClCompile Include="Geometry\Lines.cpp" />
+    <ClCompile Include="Geometry\Mesh.cpp" />
+    <ClCompile Include="Geometry\Quad.cpp" />
+    <ClCompile Include="Geometry\Sphere.cpp" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="ModelLoading\Model.cpp" />
+    <ClCompile Include="Renderer\Camera\Camera.cpp" />
+    <ClCompile Include="Renderer\Camera\OrthographicCamera.cpp" />
+    <ClCompile Include="Renderer\Camera\PerspectiveCamera.cpp" />
+    <ClCompile Include="Renderer\LightManager.cpp" />
+    <ClCompile Include="Renderer\ShaderProgram.cpp" />
+    <ClCompile Include="Renderer\ShaderLoader.cpp" />
+    <ClCompile Include="SceneManager\DeferredRenderingScene.cpp" />
+    <ClCompile Include="SceneManager\Scene.cpp" />
+    <ClCompile Include="SceneManager\SceneManager.cpp" />
+    <ClCompile Include="ThirdPartyImpl.cpp">
+      <Optimization Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Default</BasicRuntimeChecks>
+      <DebugInformationFormat Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">EditAndContinue</DebugInformationFormat>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Application.h" />
+    <ClInclude Include="Components\FrameBuffer.h" />
+    <ClInclude Include="Components\PointShadowMap.h" />
+    <ClInclude Include="Components\ShadowMap.h" />
+    <ClInclude Include="Components\GeometryBuffer.h" />
+    <ClInclude Include="Core\afx.h" />
+    <ClInclude Include="Core\Base.h" />
+    <ClInclude Include="Core\Factory.h" />
+    <ClInclude Include="Core\GameObject.h" />
+    <ClInclude Include="Core\Node.h" />
+    <ClInclude Include="Core\Texture.h" />
+    <ClInclude Include="Core\TextureManager.h" />
+    <ClInclude Include="Core\Transform.h" />
+    <ClInclude Include="Core\VertexArray.h" />
+    <ClInclude Include="Dependencies\imgui\imconfig.h" />
+    <ClInclude Include="Dependencies\imgui\imgui.h" />
+    <ClInclude Include="Geometry\Circle.h" />
+    <ClInclude Include="Geometry\Cube.h" />
+    <ClInclude Include="Geometry\Cylinder.h" />
+    <ClInclude Include="Geometry\FullScreenQuad.h" />
+    <ClInclude Include="Geometry\Line.h" />
+    <ClInclude Include="Geometry\Lines.h" />
+    <ClInclude Include="Geometry\Mesh.h" />
+    <ClInclude Include="Geometry\Quad.h" />
+    <ClInclude Include="Geometry\Sphere.h" />
+    <ClInclude Include="ModelLoading\Model.h" />
+    <ClInclude Include="Renderer\Camera\Camera.h" />
+    <ClInclude Include="Renderer\Camera\OrthographicCamera.h" />
+    <ClInclude Include="Renderer\Camera\PerspectiveCamera.h" />
+    <ClInclude Include="Renderer\LightManager.h" />
+    <ClInclude Include="Renderer\ShaderProgram.h" />
+    <ClInclude Include="Renderer\ShaderLoader.h" />
+    <ClInclude Include="SceneManager\DeferredRenderingScene.h" />
+    <ClInclude Include="SceneManager\Scene.h" />
+    <ClInclude Include="SceneManager\SceneManager.h" />
+    <ClInclude Include="Utility\GpuProfiler.h" />
+    <ClInclude Include="Utility\Utility.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Resources\Shaders\ATrousFilter.frag" />
+    <None Include="Resources\Shaders\DirShadowDepth.frag" />
+    <None Include="Resources\Shaders\DirShadowDepth.vert" />
+    <None Include="Resources\Shaders\DownsampleMotion.frag" />
+    <None Include="Resources\Shaders\FinalComposite.frag" />
+    <None Include="Resources\Shaders\Fullscreen.vert" />
+    <None Include="Resources\Shaders\GeometryPass.frag" />
+    <None Include="Resources\Shaders\GeometryPass.vert" />
+    <None Include="Resources\Shaders\PointShadowDepth.frag" />
+    <None Include="Resources\Shaders\PointShadowDepth.vert" />
+    <None Include="Resources\Shaders\ScreenSpace.vert" />
+    <None Include="Resources\Shaders\ScreenSpaceRenderPass.frag" />
+    <None Include="Resources\Shaders\SSGI_Pass.frag" />
+    <None Include="Resources\Shaders\TemporalShader.frag" />
+    <None Include="Resources\Shaders\Unlit.frag" />
+    <None Include="Resources\Shaders\Unlit.vert" />
+    <None Include="Resources\Shaders\VarianceUpdate.frag" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

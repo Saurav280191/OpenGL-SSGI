@@ -1,0 +1,1049 @@
+/***
+ * SSGI Demo - Real-time Screen-Space Global Illumination (OpenGL 4.6)
+ * File        : DeferredRenderingScene.cpp
+ * Description : Source to show DeferredRenderingScene with SSGI output
+ * Author      : Saurav Sikarwar
+ * Contact     : sauravsikarwar28@hotmail.com
+ * Copyright (c) 2026 Saurav Sikarwar. Licensed under the MIT License (see LICENSE).
+ */
+#include "DeferredRenderingScene.h"
+#include "Utility.h"
+#include "Application.h"
+
+#define NUM_INSTANCES 30
+
+DeferredRenderingScene::DeferredRenderingScene(std::string _name, int _index) : Scene(_name, _index),
+mPrevCameraForward(0.0f),
+mPrevCameraPos(0.0f),
+mSmoothedAlpha(0.0f),
+mSsgiW(0),
+mSsgiH(0),
+mUnlitShaderProgram(),
+mPointShadowMappingShaderProgram(nullptr),
+mGeometryPassShaderProgram(nullptr),
+mScreenSpaceRenderPassShaderProgram(nullptr),
+mSSGIShaderProgram(nullptr),
+mFinalCompositeShader(nullptr),
+mScreenQuadNode(nullptr),
+mCurrViewProj(1.0f),
+mGBuffer(),
+mDirectLightingFB(),
+mFrameIndex(0),
+mPrevViewProj(glm::mat4(1.0f)),
+mPrevInvViewProjMatrix(glm::mat4(1.0f)),
+mPing(nullptr),
+mPong(nullptr),
+mDebugView(DebugView::NONE),
+// Common
+mSSGIResolutionScale(0.5f),
+mCameraCutThreshold(2.0f),
+mTemporalIndex(0),
+// SSGI Params
+mGiStrength(1.0f),			// 1.0 = energy-correct with the cosine-weighted estimator
+mMaxSteps(16),
+mNumRays(4),
+mStepSize(0.05f),			// Minimum step; real step = max(StepSize, MaxDistance / MaxSteps)
+mMaxDistance(3.0f),
+mThickness(0.15f),
+mFalloff(0.0f),				// 0 = physically correct, raise only for style
+// Composite
+mExposure(1.0f),
+// Temporal Pass Params
+mAlpha(0.1f),
+mDepthDiffThreshold(1.0f),
+mClampEpsilon(0.03f),
+// A-Trous Params (SVGF-style meanings, see ATrousFilter.frag)
+mATrousSigmaL(4.0f),		// Luminance tolerance, scaled by sqrt(variance)
+mATrousSigmaN(128.0f),		// Power on dot(n, n')
+mATrousSigmaD(0.05f),		// Relative linear-depth tolerance
+mATrousNumPasses(3),
+mMeanAlpha(0.08f),
+mSkyColor(0.55, 0.52, 0.48),
+mSkyIntensity(0.1f),
+mSunEnabled(true),
+mSunAzimuth(20.0f),
+mSunElevation(40.0f),
+mSunColor(1.0f, 0.95f, 0.85f),
+mSunIntensity(6.0f),
+mSunShadowBias(0.002f),
+mSunNormalOffset(0.03f),
+mSunOrthoSize(22.0f),
+mSunTarget(0.0f, 6.0f, 0.0f),
+mSunDirection(0.0f, -1.0f, 0.0f),
+mSunViewProj(1.0f),
+mUseSponza(true)
+{
+	Application::GetInstance()->EnableDeferredRendering();
+
+	// Store for reseting
+	mInitATrousSigmaL = mATrousSigmaL;
+	mInitATrousSigmaN = mATrousSigmaN;
+	mInitATrousSigmaD = mATrousSigmaD;
+	mInitATrousNumPasses = mATrousNumPasses;
+
+	mInitAlpha = mAlpha;
+	mInitDepthDiffThreshold = mDepthDiffThreshold;
+	mInitClampEpsilon = mClampEpsilon;
+}
+
+DeferredRenderingScene::~DeferredRenderingScene()
+{
+#ifdef _DEBUG
+	std::cout << "Deleting Deferred Rendering scene" << std::endl;
+#endif
+
+	mSceneModel.first = nullptr;
+	mSceneModel.second = nullptr;
+	mSceneModel = {};
+
+	mScreenQuadNode = nullptr;
+
+	mGpuProfiler.Shutdown();
+
+	mUnlitShaderProgram = nullptr;
+	mPointShadowMappingShaderProgram = nullptr;
+	mGeometryPassShaderProgram = nullptr;
+	mScreenSpaceRenderPassShaderProgram = nullptr;
+	mSSGIShaderProgram = nullptr;
+	mTemporalShaderProgram = nullptr;
+	mFinalCompositeShader = nullptr;
+	mATrousShaderProgram = nullptr;
+	mVarianceShaderProgram = nullptr;
+	mDownsampleMotionShaderProgram = nullptr;
+	mDirShadowShaderProgram = nullptr;
+
+	LightManager::GetInstance()->RemoveAllLights();
+
+#ifdef _DEBUG
+	std::cout << "Deleted GPU Particles Scene" << std::endl;
+#endif
+}
+
+void DeferredRenderingScene::Initialize()
+{
+	mGpuProfiler.Initialize();
+
+	// Load shaders
+	mUnlitShaderProgram = ShaderLoader::CreateProgram("UnlitShaderProgram",
+		"Resources/Shaders/Unlit.vert", "Resources/Shaders/Unlit.frag");
+
+	mPointShadowMappingShaderProgram = ShaderLoader::CreateProgram("PointShadowDepth",
+		"Resources/Shaders/PointShadowDepth.vert", "Resources/Shaders/PointShadowDepth.frag");
+
+	mGeometryPassShaderProgram = ShaderLoader::CreateProgram("GeometryPassShader",
+		"Resources/Shaders/GeometryPass.vert", "Resources/Shaders/GeometryPass.frag");
+
+	mScreenSpaceRenderPassShaderProgram = ShaderLoader::CreateProgram("ScreenSpaceRenderPass",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/ScreenSpaceRenderPass.frag");
+
+	mSSGIShaderProgram = ShaderLoader::CreateProgram("SSGI_Pass",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/SSGI_Pass.frag");
+
+	mTemporalShaderProgram = ShaderLoader::CreateProgram("TemporalShaderProgram",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/TemporalShader.frag");
+
+	mFinalCompositeShader = ShaderLoader::CreateProgram("FinalCompositeShaderProgram",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/FinalComposite.frag");
+
+	mATrousShaderProgram = ShaderLoader::CreateProgram("ATrousFilter",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/ATrousFilter.frag");
+
+	mVarianceShaderProgram = ShaderLoader::CreateProgram("VarianceUpdate",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/VarianceUpdate.frag");
+
+	mDownsampleMotionShaderProgram = ShaderLoader::CreateProgram("DownsampleMotion",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/DownsampleMotion.frag");
+
+	mDirShadowShaderProgram = ShaderLoader::CreateProgram("DirShadowDepth",
+		"Resources/Shaders/DirShadowDepth.vert", "Resources/Shaders/DirShadowDepth.frag");
+
+	mShadowMap.Initialize(4096);
+
+	// Load blue noise texture for SSGI shader
+	mBlueNoiseTex.Load("Resources/Textures/BlueNoiseRGBA.png");
+
+	// Initialize G-Buffer
+	mGBuffer.Initialize();
+
+	GLsizei w = Application::GetInstance()->GetWindowWidth();
+	GLsizei h = Application::GetInstance()->GetWindowHeight();
+
+	mSsgiW = int(w * mSSGIResolutionScale);
+	mSsgiH = int(h * mSSGIResolutionScale);
+
+	FBAttachmentDesc hdrColor = { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
+	mDirectLightingFB.Initialize(w, h, { hdrColor }, GL_DEPTH_COMPONENT32F);
+
+	FBAttachmentDesc ssgiColor = { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
+	mRawSSGI_FB.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
+
+	mSSGIHistoryFB.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
+	mSSGIHistoryFB_Prev.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
+
+	// Depth-only — no colour attachment
+	mDepthHistoryFB.Initialize(mSsgiW, mSsgiH, {}, GL_DEPTH_COMPONENT32F);
+
+	mATrousBlurFB_A.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
+	mATrousBlurFB_B.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
+
+	// Variance FBO
+	FBAttachmentDesc meanDesc = { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
+	FBAttachmentDesc mean2Desc = meanDesc;
+	FBAttachmentDesc varDesc = { GL_R16F,    GL_RED,  GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
+	mVarianceFB[0].Initialize(mSsgiW, mSsgiH, { meanDesc, mean2Desc, varDesc }, 0);
+	mVarianceFB[1].Initialize(mSsgiW, mSsgiH, { meanDesc, mean2Desc, varDesc }, 0);
+
+	// Motion downsample FBO (RG16F) for SSGI reprojection
+	FBAttachmentDesc motionDesc = { GL_RG16F, GL_RG, GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
+	mMotionSSGIFB.Initialize(mSsgiW, mSsgiH, { motionDesc }, 0);
+
+	mPointShadowMap.Initialize(1024);
+
+	mScreenQuadNode = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::FULLSCREENQUAD, "ScreenSpaceQuad");
+
+	if (mUseSponza)
+	{
+		mSceneModel = Factory::GetInstance()->InstantiateObjModel(
+			"Resources/Models/sponza/sponza.obj",
+			"Resources/Models/sponza/",
+			"Sponza");
+
+		mSceneModel.first->GetTransform().SetScale(glm::vec3(0.01f));
+	}
+	else
+	{
+		mSceneModel = Factory::GetInstance()->InstantiateObjModel(
+			"Resources/Models/CornellBox-Original.obj",
+			"Resources/Models",
+			"CornellBox-Original");
+
+		mSkyIntensity = 0.0f;
+		mSunEnabled = false;
+		mMaxShadowRadius = 0.05f;
+	}
+
+	Ref<PointLight> lamp = CreateRef<PointLight>();
+
+	if (mUseSponza)
+	{
+		lamp->mPosition = glm::vec3(0.0f, 5.0f, 0.0f);
+		lamp->mRange = 30.0f;
+		lamp->mFarPlane = lamp->mRange;
+		lamp->mIntensity = 0.5f;
+
+		// Sponza (0.01 scale) SSGI defaults
+		mMaxDistance = 4.0f;
+		mMaxSteps = 16;
+		mStepSize = 0.05f;
+		mThickness = 0.3f;
+		mCameraCutThreshold = 5.0f;
+		mSpecularScale = 1.0f;
+	}
+	else
+	{
+		lamp->mPosition = glm::vec3(0.0f, 1.828f, 0.0f);
+		lamp->mDiffuseColor = glm::vec3(252.0f / 255.0f, 249.0f / 255.0f, 217.0f / 255.0f);
+		lamp->mDiffuseStrength = 1.0f;
+		lamp->mRange = 10.0f;
+		lamp->mIntensity = 2.2f;
+		lamp->mNearPlane = 0.1f;
+		lamp->mFarPlane = lamp->mRange;
+
+		lamp->mLightSize = 1.0f;
+		lamp->mKernelScale = 1.0f;
+		mSpecularScale = 0.0f;
+	}
+
+	LightManager::GetInstance()->AddPointLight(lamp);
+
+	// Initialize all lights
+	LightManager::GetInstance()->Initialize();
+
+	// Initialize previous camera state now that scene/camera exist
+	{
+		// Use the scene's default camera if available
+		Ref<Camera> defaultCam = SceneManager::GetInstance()->GetDefaultCamera();
+		if (defaultCam)
+		{
+			mPrevCameraPos = defaultCam->GetPosition();
+			// default forward vector fallback (will be updated on first Render)
+			glm::mat4 view = defaultCam->GetViewMatrix();
+			mPrevCameraForward = -glm::vec3(view[2][0], view[2][1], view[2][2]);
+			if (glm::length(mPrevCameraForward) < 1e-6f) mPrevCameraForward = glm::vec3(0.0f, 0.0f, -1.0f);
+		}
+		else
+		{
+			mPrevCameraPos = glm::vec3(0.0f);
+			mPrevCameraForward = glm::vec3(0.0f, 0.0f, -1.0f);
+		}
+		mSmoothedAlpha = mAlpha;
+	}
+}
+
+void DeferredRenderingScene::Update(float _deltaTime)
+{
+	mScreenQuadNode->Update(_deltaTime);
+
+	// mSceneModel holds either Sponza or the Cornell box
+	mSceneModel.first->Update(_deltaTime);
+
+	// Update Lights
+	LightManager::GetInstance()->Update(_deltaTime);
+
+	// (Removed old viewDiff check: mPrevViewProj == mCurrViewProj here, so it never fired.
+	//  Camera cuts are handled in the temporal pass via mCameraCutThreshold.)
+}
+
+void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
+{
+	mGpuProfiler.BeginFrame();
+
+	const int w = Application::GetInstance()->GetWindowWidth();
+	const int h = Application::GetInstance()->GetWindowHeight();
+
+	glm::mat4 invViewProjMatrix = glm::inverse(_camera->GetProjectionMatrix() * _camera->GetViewMatrix());
+
+#pragma region Sun Shadow pass
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Sun Shadow Pass");
+	mGpuProfiler.Begin(GpuPass::SunShadow);
+
+	if (mSunEnabled)
+	{
+		// Direction from angles
+		float az = glm::radians(mSunAzimuth);
+		float el = glm::radians(mSunElevation);
+		glm::vec3 toSun = glm::normalize(glm::vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az)));
+		mSunDirection = -toSun;
+
+		glm::vec3 up = (abs(toSun.y) > 0.99f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+		glm::vec3 eye = mSunTarget + toSun * 50.0f;
+
+		glm::mat4 sunView = glm::lookAt(eye, mSunTarget, up);
+		glm::mat4 sunProj = glm::ortho(-mSunOrthoSize, mSunOrthoSize, -mSunOrthoSize, mSunOrthoSize, 1.0f, 100.0f);
+		mSunViewProj = sunProj * sunView;
+
+		mShadowMap.Bind();                       // binds FBO + sets viewport to shadow map size
+
+		glEnable(GL_DEPTH_TEST);
+		glDepthMask(GL_TRUE);
+		glDepthFunc(GL_LESS);
+		glDisable(GL_CULL_FACE);                 // Sponza has open/thin geometry
+
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(2.0f, 4.0f);
+
+		mDirShadowShaderProgram->Enable();
+		mDirShadowShaderProgram->SetMat4("u_LightViewProj", mSunViewProj);
+		mSceneModel.first->Render(mDirShadowShaderProgram);
+
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glEnable(GL_CULL_FACE);
+
+		mShadowMap.Unbind();
+	}
+
+	mGpuProfiler.End(GpuPass::SunShadow);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region Point Shadow pass 
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Point Shadow Pass");
+	mGpuProfiler.Begin(GpuPass::PointShadow);
+
+	for (auto& pointLight : LightManager::GetInstance()->GetPointLights())
+	{
+		if (!pointLight->mEnabled || !pointLight->mCastShadow)
+		{
+			continue;
+		}
+
+		float nearPlane = pointLight->mNearPlane;
+		float farPlane = pointLight->mFarPlane;
+
+		glm::mat4 shadowProj = glm::perspective(glm::radians(90.0f), 1.0f, nearPlane, farPlane);
+
+		std::vector<glm::mat4> shadowTransforms;
+		glm::vec3 pos = pointLight->mPosition;
+
+		shadowTransforms.push_back(shadowProj * glm::lookAt(pos, pos + glm::vec3(1, 0, 0), glm::vec3(0, -1, 0)));
+		shadowTransforms.push_back(shadowProj * glm::lookAt(pos, pos + glm::vec3(-1, 0, 0), glm::vec3(0, -1, 0)));
+		shadowTransforms.push_back(shadowProj * glm::lookAt(pos, pos + glm::vec3(0, 1, 0), glm::vec3(0, 0, 1)));
+		shadowTransforms.push_back(shadowProj * glm::lookAt(pos, pos + glm::vec3(0, -1, 0), glm::vec3(0, 0, -1)));
+		shadowTransforms.push_back(shadowProj * glm::lookAt(pos, pos + glm::vec3(0, 0, 1), glm::vec3(0, -1, 0)));
+		shadowTransforms.push_back(shadowProj * glm::lookAt(pos, pos + glm::vec3(0, 0, -1), glm::vec3(0, -1, 0)));
+
+		mPointShadowMappingShaderProgram->Enable();
+		mPointShadowMappingShaderProgram->SetVec3("u_LightPos", pos);
+		mPointShadowMappingShaderProgram->SetFloat("u_FarPlane", farPlane);
+
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LESS);
+		glDepthMask(GL_TRUE);
+
+		glDisable(GL_CULL_FACE);
+
+		// Render 6 faces
+		for (int i = 0; i < 6; i++)
+		{
+			mPointShadowMap.Bind(i);
+
+			mPointShadowMappingShaderProgram->SetMat4(("u_ShadowMatrices[" + std::to_string(i) + "]").c_str(), shadowTransforms[i]);
+			mPointShadowMappingShaderProgram->SetInt("u_FaceIndex", i);
+
+			glClear(GL_DEPTH_BUFFER_BIT);
+
+			mSceneModel.first->Render(mPointShadowMappingShaderProgram);
+		}
+
+		// Restore state if needed
+		glEnable(GL_CULL_FACE);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+		mPointShadowMap.Unbind();
+	}
+
+	mGpuProfiler.End(GpuPass::PointShadow);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region Geometry pass -> Outputs G buffer data
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Geometry Pass");
+	mGpuProfiler.Begin(GpuPass::GBuffer);
+
+	// Bind G-Buffer
+	mGBuffer.Bind();
+
+	// Clear all G-buffer attachments explicitly
+	const float zero3[3] = { 0.0f, 0.0f, 0.0f };
+	glClearBufferfv(GL_COLOR, 0, zero3);	// Clear gPosition	
+	glClearBufferfv(GL_COLOR, 1, zero3);	// Clear gNormal	
+	glClearBufferfv(GL_COLOR, 2, zero3);	// Clear gAlbedo
+	glClearBufferfv(GL_COLOR, 3, zero3);	// Clear gMR_AO	
+	glClear(GL_DEPTH_BUFFER_BIT);			// Clear depth
+
+	glViewport(0, 0, w, h);
+	glDisable(GL_BLEND);
+	glEnable(GL_DEPTH_TEST);
+	glDepthMask(GL_TRUE);
+	glDepthFunc(GL_LESS);
+
+	mGeometryPassShaderProgram->Enable();
+
+	_camera->Render(mGeometryPassShaderProgram);
+
+	// Render scene (Sponza or Cornell box)
+	mSceneModel.first->Render(mGeometryPassShaderProgram);
+
+	// Unbind G-Buffer
+	mGBuffer.Unbind();
+
+	mGpuProfiler.End(GpuPass::GBuffer);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region Downsample motion
+	// Downsample motion (full-res motion -> ssgi-res motion)
+	glViewport(0, 0, mSsgiW, mSsgiH);
+	mGpuProfiler.Begin(GpuPass::MotionDownsample);
+
+	mDownsampleMotionShaderProgram->Enable();
+	mDownsampleMotionShaderProgram->SetTextureForUniformSampler("u_MotionFull", 0, mGBuffer.GetMotionTexture());
+
+	mMotionSSGIFB.Bind();
+	mScreenQuadNode->Render(mDownsampleMotionShaderProgram);
+	mMotionSSGIFB.Unbind();
+	mGpuProfiler.End(GpuPass::MotionDownsample);
+#pragma endregion
+
+#pragma region ScreenSpaceRenderPass -> Outputs Direct lighting Texture
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Direct Lighting Pass");
+	mGpuProfiler.Begin(GpuPass::DirectLighting);
+
+	// Bind FIRST, so the clear goes to the lighting buffer (not the default framebuffer)
+	mDirectLightingFB.Bind();
+
+	glViewport(0, 0, w, h);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+
+	mScreenSpaceRenderPassShaderProgram->Enable();
+
+	mScreenSpaceRenderPassShaderProgram->SetVec3("u_ViewPos", _camera->GetPosition());
+	LightManager::GetInstance()->Render(mScreenSpaceRenderPassShaderProgram);
+
+	mScreenSpaceRenderPassShaderProgram->SetMat4("u_InvViewProjMatrix", invViewProjMatrix);
+
+	// Sky Color And Intensity
+	mScreenSpaceRenderPassShaderProgram->SetVec3("u_SkyColor", mSkyColor);
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SkyIntensity", mSkyIntensity);
+	
+	// Shadow Radius And Specular Scale
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_MaxShadowRadius", mMaxShadowRadius);
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SpecularScale", mSpecularScale);
+
+	// Bind G-buffer textures
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureNormal", 0, mGBuffer.GetNormalTexture());
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureAlbedo", 1, mGBuffer.GetAlbedoTexture());
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureDepth", 2, mGBuffer.GetDepthTexture());
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureMR_AO", 3, mGBuffer.GetSpecColorTexture());
+
+	// Point Shadow map
+	{
+		mScreenSpaceRenderPassShaderProgram->SetCubeMapForUniformSampler("u_PointShadowMap", 4, mPointShadowMap.GetCubemap());
+
+		for (auto& pointLight : LightManager::GetInstance()->GetPointLights())
+		{
+			if (!pointLight->mEnabled || !pointLight->mCastShadow)
+			{
+				continue;
+			}
+
+			mScreenSpaceRenderPassShaderProgram->SetFloat("u_FarPlane", pointLight->mFarPlane);
+			mScreenSpaceRenderPassShaderProgram->SetFloat("u_LightSize", pointLight->mLightSize);
+			mScreenSpaceRenderPassShaderProgram->SetFloat("u_KernelScale", pointLight->mKernelScale);
+		}
+	}
+
+	// Sun
+	mScreenSpaceRenderPassShaderProgram->SetInt("u_SunEnabled", mSunEnabled ? 1 : 0);
+	mScreenSpaceRenderPassShaderProgram->SetVec3("u_SunDirection", mSunDirection);
+	mScreenSpaceRenderPassShaderProgram->SetVec3("u_SunColor", mSunColor);
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunIntensity", mSunIntensity);
+	mScreenSpaceRenderPassShaderProgram->SetMat4("u_SunViewProj", mSunViewProj);
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunShadowBias", mSunShadowBias);
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunNormalOffset", mSunNormalOffset);
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_SunShadowMap", 5, mShadowMap.GetShadowTextureId());
+
+	// Render fullscreen quad
+	mScreenQuadNode->Render(mScreenSpaceRenderPassShaderProgram);
+
+	mDirectLightingFB.Unbind();
+
+	// Assign labels for texture to show in RenderDoc
+	glObjectLabel(GL_TEXTURE, mGBuffer.GetNormalTexture(), -1, "GBuffer_Normal");
+	glObjectLabel(GL_TEXTURE, mGBuffer.GetAlbedoTexture(), -1, "GBuffer_Albedo");
+	glObjectLabel(GL_TEXTURE, mGBuffer.GetDepthTexture(), -1, "GBuffer_Depth");
+	glObjectLabel(GL_TEXTURE, mGBuffer.GetSpecColorTexture(), -1, "GBuffer_MR_AO");
+
+	mGpuProfiler.End(GpuPass::DirectLighting);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region Fullscreen pass for SSGI -> Outputs Indirect lighting texture
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "SSGI Pass");
+	mGpuProfiler.Begin(GpuPass::SSGITrace);
+
+	// Input	:	G-Buffer, Direct light result
+	// Output	:	Indirect diffuse lighting
+	glViewport(0, 0, mSsgiW, mSsgiH);
+
+	mRawSSGI_FB.Bind();
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+
+	mSSGIShaderProgram->Enable();
+
+	mSSGIShaderProgram->SetVec2("u_ScreenSize", glm::vec2(mSsgiW, mSsgiH));
+
+	mSSGIShaderProgram->SetMat4("u_Proj", _camera->GetProjectionMatrix());
+	mSSGIShaderProgram->SetMat4("u_ViewMatrix", _camera->GetViewMatrix());
+	mSSGIShaderProgram->SetMat4("u_InvViewProjMatrix", invViewProjMatrix);
+
+	mFrameIndex = (mFrameIndex + 1) & 1023;
+	mSSGIShaderProgram->SetInt("u_FrameIndex", mFrameIndex);
+
+	mSSGIShaderProgram->SetInt("u_NumRays", mNumRays);
+	mSSGIShaderProgram->SetFloat("u_GiStrength", mGiStrength);
+	mSSGIShaderProgram->SetInt("u_MaxSteps", mMaxSteps);
+	mSSGIShaderProgram->SetFloat("u_StepSize", mStepSize);
+	mSSGIShaderProgram->SetFloat("u_MaxDistance", mMaxDistance);
+	mSSGIShaderProgram->SetFloat("u_Thickness", mThickness);
+	mSSGIShaderProgram->SetFloat("u_Falloff", mFalloff);
+
+	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureNormal", 0, mGBuffer.GetNormalTexture());						// Normal
+	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureAlbedo", 1, mGBuffer.GetAlbedoTexture());						// Albedo
+	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureDepth", 2, mGBuffer.GetDepthTexture());						// Depth
+	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureDirectLighting", 3, mDirectLightingFB.GetColorTexture(0));	// Direct lighting render texture
+
+	mSSGIShaderProgram->SetTextureForUniformSampler("u_BlueNoiseTex", 4, mBlueNoiseTex.GetId());							// Blue Noise
+
+	// Render fullscreen quad to produce raw SSGI
+	mScreenQuadNode->Render(mSSGIShaderProgram);
+	mRawSSGI_FB.Unbind();
+
+	mGpuProfiler.End(GpuPass::SSGITrace);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region Variance update pass
+	mGpuProfiler.Begin(GpuPass::Variance);
+
+	// Ping-pong: read last frame's mean/mean2 from the previous buffer,
+	// write this frame's into the current one (never read and write the same texture)
+	mVarianceIndex = 1 - mVarianceIndex;
+
+	// Variance update: compute running mean, mean2 and variance
+	glViewport(0, 0, mSsgiW, mSsgiH);
+	mVarianceShaderProgram->Enable();
+	mVarianceShaderProgram->SetFloat("u_MeanAlpha", mMeanAlpha);
+	mVarianceShaderProgram->SetTextureForUniformSampler("u_RawSSGI", 0, mRawSSGI_FB.GetColorTexture(0));
+	mVarianceShaderProgram->SetTextureForUniformSampler("u_MeanPrev", 1, GetPreviousVarianceFB().GetColorTexture(0));
+	mVarianceShaderProgram->SetTextureForUniformSampler("u_Mean2Prev", 2, GetPreviousVarianceFB().GetColorTexture(1));
+	GetCurrentVarianceFB().Bind();
+	mScreenQuadNode->Render(mVarianceShaderProgram);
+	GetCurrentVarianceFB().Unbind();
+
+	mGpuProfiler.End(GpuPass::Variance);
+#pragma endregion
+
+#pragma region Temporal Accumulation
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Temporal Accumulation");
+	mGpuProfiler.Begin(GpuPass::Temporal);
+	glViewport(0, 0, mSsgiW, mSsgiH);
+
+	mCurrViewProj = _camera->GetProjectionMatrix() * _camera->GetViewMatrix();
+	glm::mat4 currInvViewProj = invViewProjMatrix;
+
+	if (mTemporalIndex > 0)
+	{
+		mTemporalShaderProgram->Enable();
+
+		// Compute mSmoothedAlpha
+		{
+			// Compute camera motion metric (translation + rotation via forward vector)
+			glm::vec3 currPos = _camera->GetPosition();
+			glm::mat4 view = _camera->GetViewMatrix();
+
+			// Extract forward from view matrix: view's 3rd column is -forward in OpenGL convention
+			glm::vec3 currForward = -glm::vec3(view[2][0], view[2][1], view[2][2]);
+			if (glm::length(currForward) < 1e-6f) currForward = glm::vec3(0.0f, 0.0f, -1.0f);
+			currForward = glm::normalize(currForward);
+
+			// Translation delta (world units)
+			float trans = glm::length(currPos - mPrevCameraPos);
+
+			// Rotation delta: angle between forward vectors (radians)
+			float dotF = glm::clamp(glm::dot(currForward, mPrevCameraForward), -1.0f, 1.0f);
+			float rot = acos(dotF); // radians
+
+			// Combine rotation and translation into one metric (tune rotScale)
+			float rotScale = 0.5f; // adjust to map rotation to translation-like units
+			float motionMetric = std::max(trans, rotScale * rot);
+
+			// Map motionMetric to alpha (smoothstep / lerp)
+			float minAlpha = 0.1f;
+			float maxAlpha = 0.5f;
+			float low = 0.01f;
+			float high = 0.5f;
+			float t = glm::clamp((motionMetric - low) / (high - low), 0.0f, 1.0f);
+			float dynamicAlpha = glm::mix(minAlpha, maxAlpha, t);
+
+			// Low-pass to avoid jitter
+			float smoothFactor = 0.08f;
+			mSmoothedAlpha = glm::mix(mSmoothedAlpha, dynamicAlpha, smoothFactor);
+
+			if (motionMetric > mCameraCutThreshold)
+			{
+				ReseedTemporalHistory();
+				mSmoothedAlpha = mAlpha;
+			}
+
+			// Store current camera state for next frame
+			mPrevCameraPos = currPos;
+			mPrevCameraForward = currForward;
+		}
+
+		mTemporalShaderProgram->SetFloat("u_DepthDiffThreshold", mDepthDiffThreshold);
+		mTemporalShaderProgram->SetFloat("u_ClampEpsilon", mClampEpsilon);
+		mTemporalShaderProgram->SetFloat("u_Alpha", mSmoothedAlpha);
+
+		// Each frame swap which is current and which is history
+		mSSGIHistoryPingPong = !mSSGIHistoryPingPong;
+
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_CurrentSSGI", 0, mRawSSGI_FB.GetColorTexture(0));
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_HistorySSGI", 1, GetPreviousHistoryFB().GetColorTexture(0));
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_Depth", 2, mGBuffer.GetDepthTexture());
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_HistoryDepth", 3, mDepthHistoryFB.GetDepthTexture());
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_MotionVec", 4, mMotionSSGIFB.GetColorTexture(0));
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_Variance", 5, GetCurrentVarianceFB().GetColorTexture(2));
+
+		// Matrices
+		mTemporalShaderProgram->SetMat4("u_InvViewProjMatrix", currInvViewProj);
+		mTemporalShaderProgram->SetMat4("u_PrevViewProj", mPrevViewProj);
+		mTemporalShaderProgram->SetMat4("u_PrevInvViewProjMatrix", mPrevInvViewProjMatrix);
+
+		// Render
+		GetCurrentHistoryFB().Bind();
+		mScreenQuadNode->Render(mTemporalShaderProgram);
+		GetCurrentHistoryFB().Unbind();
+	}
+	else
+	{
+		GetCurrentHistoryFB().Bind();
+		mRawSSGI_FB.CopyToFramebuffer(mSsgiW, mSsgiH, GetCurrentHistoryFB());
+		GetCurrentHistoryFB().Unbind();
+
+		GetPreviousHistoryFB().Bind();
+		mRawSSGI_FB.CopyToFramebuffer(mSsgiW, mSsgiH, GetPreviousHistoryFB());
+		GetPreviousHistoryFB().Unbind();
+	}
+
+	mGpuProfiler.End(GpuPass::Temporal);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region A-Trous Filter
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "A-Trous Blur Pass");
+	mGpuProfiler.Begin(GpuPass::ATrous);
+
+	// 0 passes -> composite reads accumulated directly
+	FrameBuffer* finalIndirect = &GetCurrentHistoryFB();
+
+	if (mATrousNumPasses > 0)
+	{
+		mATrousShaderProgram->Enable();
+
+		mATrousShaderProgram->SetTextureForUniformSampler("u_TextureNormal", 1, mGBuffer.GetNormalTexture());
+		mATrousShaderProgram->SetTextureForUniformSampler("u_TextureDepth", 2, mGBuffer.GetDepthTexture());
+		mATrousShaderProgram->SetTextureForUniformSampler("u_Variance", 3, GetCurrentVarianceFB().GetColorTexture(2));
+
+		mATrousShaderProgram->SetVec2("u_ScreenSize", glm::vec2(mSsgiW, mSsgiH));
+		mATrousShaderProgram->SetFloat("u_SigmaL", mATrousSigmaL);
+		mATrousShaderProgram->SetFloat("u_SigmaN", mATrousSigmaN);
+		mATrousShaderProgram->SetFloat("u_SigmaD", mATrousSigmaD);
+		mATrousShaderProgram->SetFloat("u_Near", _camera->GetNearClip());  // for depth linearization
+		mATrousShaderProgram->SetFloat("u_Far", _camera->GetFarClip());
+		mATrousShaderProgram->SetBool("u_UseVariance", true);
+		mATrousShaderProgram->SetFloat("u_MaxLuminance", 6.0f);
+		mATrousShaderProgram->SetFloat("u_VarianceScale", 1.0f);
+
+		mPing = &mATrousBlurFB_A;
+		mPong = &mATrousBlurFB_B;
+
+		FrameBuffer* src = &GetCurrentHistoryFB();  // first read = accumulated temporal result
+		for (int i = 0; i < mATrousNumPasses; i++)
+		{
+			mATrousShaderProgram->SetTextureForUniformSampler("u_InputTex", 0, src->GetColorTexture(0));
+			mATrousShaderProgram->SetInt("u_StepWidth", 1 << i);
+			mPing->Bind();
+			mScreenQuadNode->Render(mATrousShaderProgram);
+			mPing->Unbind();
+			src = mPing;
+			std::swap(mPing, mPong);
+		}
+		finalIndirect = src;  // last buffer written
+	}
+
+	mGpuProfiler.End(GpuPass::ATrous);
+	glPopDebugGroup();
+#pragma endregion	
+
+	// Save state for next frame
+	mPrevViewProj = mCurrViewProj;
+	mPrevInvViewProjMatrix = currInvViewProj;
+	mTemporalIndex++;
+
+	// History depth for next frame's disocclusion test
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, mGBuffer.GetFBO());
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mDepthHistoryFB.GetFBO());
+	glBlitFramebuffer(0, 0, w, h, 0, 0, mSsgiW, mSsgiH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+#pragma region Composition Pass 
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Composite Pass");
+	mGpuProfiler.Begin(GpuPass::Composite);
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glViewport(0, 0, w, h);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+
+	mFinalCompositeShader->Enable();
+	mFinalCompositeShader->SetTextureForUniformSampler("u_DirectLighting", 0, mDirectLightingFB.GetColorTexture(0));
+	mFinalCompositeShader->SetFloat("u_Exposure", mExposure);
+
+	GLuint tex = 0;
+
+	switch (mDebugView)
+	{
+	case DebugView::RAWSSGI:
+		tex = mRawSSGI_FB.GetColorTexture(0);
+		break;
+
+	case DebugView::HISTORY:
+		tex = GetCurrentHistoryFB().GetColorTexture(0);
+		break;
+
+	case DebugView::VARIANCE:
+		tex = GetCurrentVarianceFB().GetColorTexture(2);   // variance attachment
+		break;
+
+	case DebugView::MOTION:
+		tex = mGBuffer.GetMotionTexture();
+		break;
+
+	case DebugView::DEPTH:
+		tex = mGBuffer.GetDepthTexture();
+		break;
+
+	default:
+		tex = finalIndirect->GetColorTexture(0); // final blurred GI
+		break;
+	}
+
+	mFinalCompositeShader->SetTextureForUniformSampler("u_IndirectGI", 1, tex);
+
+	// Debug views show ONLY the debug texture (no direct light mixed in)
+	mFinalCompositeShader->SetInt("u_DebugView", mDebugView == DebugView::NONE ? 0 : 1);
+
+	mScreenQuadNode->Render(mFinalCompositeShader);
+
+	mGpuProfiler.End(GpuPass::Composite);
+	glPopDebugGroup();
+#pragma endregion
+}
+
+void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
+{
+	// Use unlit shader for gizmos
+	mUnlitShaderProgram->Enable();
+
+	// Position the ImGui window at bottom-right with fixed width 300
+	ImGuiIO& io = ImGui::GetIO();
+	const float margin = 0.0f;
+	ImVec2 windowPos = ImVec2(io.DisplaySize.x - margin, io.DisplaySize.y - margin);
+	ImVec2 windowPivot = ImVec2(1.0f, 1.0f); // Bottom-right pivot
+
+	ImGui::SetNextWindowPos(windowPos, ImGuiCond_Always, windowPivot);
+	ImGui::SetNextWindowSize(ImVec2(400.0f, 0.0f), ImGuiCond_Always);
+	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse;
+
+	ImGui::Begin("SSGI Settings", nullptr, windowFlags);
+
+
+	// Sky + Exposure
+	ImGui::PushID("Sky");
+	ImGui::PushItemWidth(200);
+	ImGui::ColorEdit3("Sky Color", &mSkyColor.x);					// compact swatch, opens picker on click
+	ImGui::SliderFloat("Sky Intensity", &mSkyIntensity, 0.0f, 1.0f);
+	ImGui::SliderFloat("Exposure", &mExposure, 0.1f, 4.0f);
+	ImGui::PopItemWidth();
+	ImGui::PopID();
+
+	ImGui::Separator();
+	
+	ImGui::PushItemWidth(200);
+	ImGui::SliderFloat("Max Shadow Softness", &mMaxShadowRadius, 0.0f, 0.15f, "%.3f");
+	ImGui::PopItemWidth();
+	if (ImGui::IsItemHovered())
+	{
+		ImGui::SetTooltip("Caps the point-light PCF disk. 0 = hard shadows, higher = softer.");
+	}
+	
+	ImGui::Separator();
+
+	ImGui::PushItemWidth(200);
+	ImGui::SliderFloat("Specular Scale", &mSpecularScale, 0.0f, 1.0f);
+	ImGui::PopItemWidth();
+
+	// GI controls
+	ImGui::PushID("GI");
+	ImGui::TextUnformatted("Global Illumination");
+	ImGui::SameLine(220);
+	ImGui::PushItemWidth(120);
+	ImGui::DragFloat("##GI Strength", &mGiStrength, 0.01f, 0.0f, 5.0f, "Strength: %.2f");
+	ImGui::PopItemWidth();
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("Overall intensity of the indirect lighting.");
+	ImGui::PopID();
+
+	ImGui::Separator();
+
+	// Rays per pixel with compact +/- buttons
+	ImGui::PushID("Rays");
+	ImGui::TextUnformatted("Rays Per Pixel");
+	ImGui::SameLine(140);
+	if (ImGui::Button(" - "))
+	{
+		mNumRays = std::max(1, mNumRays - 1);
+	}
+	ImGui::SameLine();
+	ImGui::TextColored(ImVec4(0.9f, 0.9f, 0.9f, 1.0f), " %d ", mNumRays);
+	ImGui::SameLine();
+	if (ImGui::Button(" + "))
+	{
+		mNumRays = std::min(6, mNumRays + 1);
+	}
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("Increase/decrease rays per pixel (performance vs quality).");
+	ImGui::PopID();
+
+	ImGui::Spacing();
+
+	if (ImGui::CollapsingHeader("Sun", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		ImGui::Checkbox("Enabled##Sun", &mSunEnabled);
+		ImGui::SliderFloat("Azimuth", &mSunAzimuth, 0.0f, 360.0f);
+		ImGui::SliderFloat("Elevation", &mSunElevation, 5.0f, 89.0f);
+		ImGui::ColorEdit3("Color##Sun", &mSunColor.x);
+		ImGui::SliderFloat("Intensity##Sun", &mSunIntensity, 0.0f, 20.0f);
+		ImGui::DragFloat("Shadow Bias", &mSunShadowBias, 0.0001f, 0.0f, 0.02f, "%.4f");
+		ImGui::DragFloat("Normal Offset", &mSunNormalOffset, 0.005f, 0.0f, 0.2f, "%.3f");
+		ImGui::DragFloat("Ortho Size", &mSunOrthoSize, 0.5f, 5.0f, 60.0f);
+	}
+
+	// SSGI sampling and ray settings
+	if (ImGui::CollapsingHeader("Sampling & Rays", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		ImGui::PushItemWidth(200);
+		ImGui::SliderInt("Max Steps", &mMaxSteps, 1, 64);
+		ImGui::DragFloat("Step Size", &mStepSize, 0.005f, 0.005f, 0.5f, "%.3f");
+		ImGui::DragFloat("Max Distance", &mMaxDistance, 0.05f, 0.1f, 20.0f, "%.2f");
+		ImGui::DragFloat("Thickness", &mThickness, 0.005f, 0.0f, 1.0f, "%.3f");
+		ImGui::DragFloat("Falloff", &mFalloff, 0.01f, 0.0f, 2.0f);
+		ImGui::PopItemWidth();
+	}
+
+	ImGui::Separator();
+
+	// A-Trous parameters
+	ImGui::BeginGroup();
+	ImGui::TextUnformatted("A-Trous Filter");
+	ImGui::SameLine(220);
+	if (ImGui::Button("Reset"))
+	{
+		mATrousSigmaL = mInitATrousSigmaL;
+		mATrousSigmaN = mInitATrousSigmaN;
+		mATrousSigmaD = mInitATrousSigmaD;
+		mATrousNumPasses = mInitATrousNumPasses;
+	}
+	ImGui::Spacing();
+	ImGui::PushItemWidth(200);
+	ImGui::SliderFloat("Sigma L (luminance)", &mATrousSigmaL, 0.1f, 20.0f);
+	ImGui::SliderFloat("Sigma N (normal power)", &mATrousSigmaN, 1.0f, 256.0f);
+	ImGui::SliderFloat("Sigma D (rel. depth)", &mATrousSigmaD, 0.005f, 0.5f, "%.3f");
+	ImGui::SliderInt("Num Passes", &mATrousNumPasses, 0, 6);
+	ImGui::PopItemWidth();
+	ImGui::EndGroup();
+
+	ImGui::Separator();
+
+	// Temporal properties
+	ImGui::BeginGroup();
+	ImGui::TextUnformatted("Temporal");
+	ImGui::SameLine(220);
+	if (ImGui::Button("Reset##Temporal"))
+	{
+		mAlpha = mInitAlpha;
+		mDepthDiffThreshold = mInitDepthDiffThreshold;
+		mClampEpsilon = mInitClampEpsilon;
+	}
+	ImGui::Spacing();
+	ImGui::PushItemWidth(200);
+	// Edit the base alpha (mSmoothedAlpha is recalculated every frame, so editing it did nothing)
+	ImGui::DragFloat("Alpha", &mAlpha, 0.005f, 0.0f, 1.0f, "%.3f");
+	ImGui::DragFloat("Depth Diff Threshold", &mDepthDiffThreshold, 0.01f, 0.01f, 2.0f);
+	ImGui::DragFloat("Clamp Epsilon", &mClampEpsilon, 0.005f, 0.0f, 0.5f);
+	ImGui::PopItemWidth();
+	ImGui::EndGroup();
+
+	ImGui::Separator();
+
+	// Quick actions and diagnostics
+	ImGui::BeginGroup();
+	if (ImGui::Button("Seed History (copy current)"))
+	{
+		// User action: seed both history buffers with current frame (implement in C++)
+		mTemporalIndex = 0;
+		// Set a flag or call a function to copy current SSGI into history on next frame
+	}
+	ImGui::SameLine();
+
+	const char* debugNames[] = {
+		"None", "Raw SSGI", "History", "Variance", "Motion", "Depth"
+	};
+
+	if (ImGui::BeginCombo("Debug View", debugNames[(int)mDebugView]))
+	{
+		for (int i = 0; i < 6; i++)
+		{
+			bool selected = (mDebugView == (DebugView)i);
+			if (ImGui::Selectable(debugNames[i], selected))
+			{
+				mDebugView = (DebugView)i;
+			}
+			if (selected)
+			{
+				ImGui::SetItemDefaultFocus();
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::EndGroup();
+
+	ImGui::Spacing();
+	ImGui::TextDisabled("Tip: Use lower Rays/Steps for faster performance.\nIncrease A-Trous passes to reduce residual noise.");
+
+	if (ImGui::CollapsingHeader("GPU Timings", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		ImGui::Text("Resolution: %dx%d (SSGI %dx%d)",
+			Application::GetInstance()->GetWindowWidth(),
+			Application::GetInstance()->GetWindowHeight(), mSsgiW, mSsgiH);
+		for (int p = 0; p < GpuProfiler::kPassCount; ++p)
+		{
+			ImGui::Text("%-18s %6.3f ms", GpuProfiler::GetName((GpuPass)p), mGpuProfiler.GetMs((GpuPass)p));
+		}
+		ImGui::Separator();
+		ImGui::Text("%-18s %6.3f ms", "Total GPU", mGpuProfiler.GetTotalMs());
+	}
+
+	ImGui::End(); // SSGI Settings
+
+	// Render gizmos and unlit elements
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	SceneManager::GetInstance()->GetDefaultCamera()->Render(mUnlitShaderProgram);
+	LightManager::GetInstance()->RenderGizmo(mUnlitShaderProgram);
+	glDisable(GL_BLEND);
+}
+
+void DeferredRenderingScene::Input(GLFWwindow* _window, float _deltaTime)
+{
+
+}
+
+void DeferredRenderingScene::KeyCallback(int _key, int _action)
+{
+
+}
+
+void DeferredRenderingScene::MousePressCallback(double _mouseX, double _mouseY)
+{
+
+}
+
+void DeferredRenderingScene::MouseReleaseCallback()
+{
+
+}
+
+void DeferredRenderingScene::ReseedTemporalHistory()
+{
+	// Mark temporal as freshly seeded
+	mTemporalIndex = 0;
+
+	// Ensure history ping/pong is in a known state
+	mSSGIHistoryPingPong = false;
+
+	// Copy current raw SSGI into both history buffers
+	GetCurrentHistoryFB().Bind();
+	mRawSSGI_FB.CopyToFramebuffer(mSsgiW, mSsgiH, GetCurrentHistoryFB());
+	GetCurrentHistoryFB().Unbind();
+
+	GetPreviousHistoryFB().Bind();
+	mRawSSGI_FB.CopyToFramebuffer(mSsgiW, mSsgiH, GetPreviousHistoryFB());
+	GetPreviousHistoryFB().Unbind();
+
+	// Reset temporal smoothing state
+	mSmoothedAlpha = mAlpha;
+}
