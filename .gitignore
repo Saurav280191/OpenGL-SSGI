@@ -1,0 +1,51 @@
+# ---- Visual Studio ----
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.aps
+ipch/
+
+# ---- Build output ----
+/x64/
+/x86/
+/SSGI_Demo/x64/
+/SSGI_Demo/x86/
+/[Dd]ebug/
+/[Rr]elease/
+/SSGI_Demo/[Dd]ebug/
+/SSGI_Demo/[Rr]elease/
+/[Bb]in/
+/[Oo]bj/
+
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.iobj
+*.ipdb
+*.exp
+*.tlog
+*.lastbuildstate
+*.log
+
+*.exe
+*.dll
+*.lib
+
+# ---- Exceptions ----
+!Dependencies/**/*.lib
+!Dependencies/**/*.dll
+!Resources/**/*.obj
+
+# ---- Large assets ----
+Resources/Models/sponza/
+
+# ---- ImGui ----
+imgui.ini
+
+# ---- OS ----
+Thumbs.db
+Desktop.ini
+.DS_Store
