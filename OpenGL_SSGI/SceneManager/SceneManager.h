@@ -77,4 +77,6 @@ private:
 
 	// Default camera instance
 	Ref<Camera> mDefaultCameraPtr = nullptr;
+	
+	bool mShowGui = true;
 };

@@ -1,7 +1,7 @@
 /***
  * SSGI Demo - Real-time Screen-Space Global Illumination (OpenGL 4.6)
  * File        : Scene.h
- * Description : Parent class for TerrainRendering and PerlinNoiseGeneration scenes
+ * Description : Parent class for different scenes
  * Author      : Saurav Sikarwar
  * Contact     : sauravsikarwar28@hotmail.com
  * Copyright (c) 2026 Saurav Sikarwar. Licensed under the MIT License (see LICENSE).
@@ -23,6 +23,7 @@ public:
 	virtual void Update(float _deltaTime) = 0;
 	virtual void Render(const Ref<Camera>& _camera) = 0;
 	virtual void RenderGui(const Ref<Camera>& _camera) = 0;
+	virtual void RenderSettingsGui() {};
 
 	// Polling input
 	virtual void Input(GLFWwindow* _window, float _deltaTime) = 0;

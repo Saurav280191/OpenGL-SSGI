@@ -58,20 +58,15 @@ mATrousSigmaN(128.0f),		// Power on dot(n, n')
 mATrousSigmaD(0.05f),		// Relative linear-depth tolerance
 mATrousNumPasses(3),
 mMeanAlpha(0.08f),
+// Sky Params
 mSkyColor(0.55, 0.52, 0.48),
 mSkyIntensity(0.1f),
-mSunEnabled(true),
-mSunAzimuth(20.0f),
-mSunElevation(40.0f),
-mSunColor(1.0f, 0.95f, 0.85f),
-mSunIntensity(6.0f),
+// Shadow Params
 mSunShadowBias(0.002f),
 mSunNormalOffset(0.03f),
 mSunOrthoSize(22.0f),
 mSunTarget(0.0f, 6.0f, 0.0f),
-mSunDirection(0.0f, -1.0f, 0.0f),
-mSunViewProj(1.0f),
-mUseSponza(true)
+mSunViewProj(1.0f)
 {
 	Application::GetInstance()->EnableDeferredRendering();
 
@@ -157,7 +152,7 @@ void DeferredRenderingScene::Initialize()
 	mDirShadowShaderProgram = ShaderLoader::CreateProgram("DirShadowDepth",
 		"Resources/Shaders/DirShadowDepth.vert", "Resources/Shaders/DirShadowDepth.frag");
 
-	mShadowMap.Initialize(4096);
+	mSunShadowMap.Initialize(4096);
 
 	// Load blue noise texture for SSGI shader
 	mBlueNoiseTex.Load("Resources/Textures/BlueNoiseRGBA.png");
@@ -201,83 +196,30 @@ void DeferredRenderingScene::Initialize()
 
 	mScreenQuadNode = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::FULLSCREENQUAD, "ScreenSpaceQuad");
 
-	if (mUseSponza)
-	{
-		mSceneModel = Factory::GetInstance()->InstantiateObjModel(
-			"Resources/Models/sponza/sponza.obj",
-			"Resources/Models/sponza/",
-			"Sponza");
+	mSponzaModel = Factory::GetInstance()->InstantiateObjModel(
+		"Resources/Models/sponza/sponza.obj", "Resources/Models/sponza/", "Sponza");
 
-		mSceneModel.first->GetTransform().SetScale(glm::vec3(0.01f));
-	}
-	else
-	{
-		mSceneModel = Factory::GetInstance()->InstantiateObjModel(
-			"Resources/Models/CornellBox-Original.obj",
-			"Resources/Models",
-			"CornellBox-Original");
+	mSponzaModel.first->GetTransform().SetScale(glm::vec3(0.01f));
 
-		mSkyIntensity = 0.0f;
-		mSunEnabled = false;
-		mMaxShadowRadius = 0.05f;
-	}
-
-	Ref<PointLight> lamp = CreateRef<PointLight>();
-
-	if (mUseSponza)
-	{
-		lamp->mPosition = glm::vec3(0.0f, 5.0f, 0.0f);
-		lamp->mRange = 30.0f;
-		lamp->mFarPlane = lamp->mRange;
-		lamp->mIntensity = 0.5f;
-
-		// Sponza (0.01 scale) SSGI defaults
-		mMaxDistance = 4.0f;
-		mMaxSteps = 16;
-		mStepSize = 0.05f;
-		mThickness = 0.3f;
-		mCameraCutThreshold = 5.0f;
-		mSpecularScale = 1.0f;
-	}
-	else
-	{
-		lamp->mPosition = glm::vec3(0.0f, 1.828f, 0.0f);
-		lamp->mDiffuseColor = glm::vec3(252.0f / 255.0f, 249.0f / 255.0f, 217.0f / 255.0f);
-		lamp->mDiffuseStrength = 1.0f;
-		lamp->mRange = 10.0f;
-		lamp->mIntensity = 2.2f;
-		lamp->mNearPlane = 0.1f;
-		lamp->mFarPlane = lamp->mRange;
-
-		lamp->mLightSize = 1.0f;
-		lamp->mKernelScale = 1.0f;
-		mSpecularScale = 0.0f;
-	}
-
-	LightManager::GetInstance()->AddPointLight(lamp);
-
-	// Initialize all lights
+	mCornellModel = Factory::GetInstance()->InstantiateObjModel(
+		"Resources/Models/CornellBox-Original.obj", "Resources/Models", "CornellBox-Original");
+	
+	// Point light for scene
+	mLamp = CreateRef<PointLight>();
+	mLamp->mNearPlane = 0.1f;
+	LightManager::GetInstance()->AddPointLight(mLamp);
+	
+	// Sun/Direction light for scene 
+	mSun = CreateRef<DirectionalLight>();
+	mSun->mPosition = glm::vec3(0.0f, 12.0f, 0.0f);
+	mSun->mDiffuseColor = glm::vec3(1.0f, 0.95f, 0.85f);
+	mSun->mIntensity = 20.0f;
+	LightManager::GetInstance()->AddDirectionalLight(mSun);
+	
 	LightManager::GetInstance()->Initialize();
 
-	// Initialize previous camera state now that scene/camera exist
-	{
-		// Use the scene's default camera if available
-		Ref<Camera> defaultCam = SceneManager::GetInstance()->GetDefaultCamera();
-		if (defaultCam)
-		{
-			mPrevCameraPos = defaultCam->GetPosition();
-			// default forward vector fallback (will be updated on first Render)
-			glm::mat4 view = defaultCam->GetViewMatrix();
-			mPrevCameraForward = -glm::vec3(view[2][0], view[2][1], view[2][2]);
-			if (glm::length(mPrevCameraForward) < 1e-6f) mPrevCameraForward = glm::vec3(0.0f, 0.0f, -1.0f);
-		}
-		else
-		{
-			mPrevCameraPos = glm::vec3(0.0f);
-			mPrevCameraForward = glm::vec3(0.0f, 0.0f, -1.0f);
-		}
-		mSmoothedAlpha = mAlpha;
-	}
+	mSmoothedAlpha = mAlpha;
+	ApplyScenePreset(ScenePreset::SPONZA_DAY);
 }
 
 void DeferredRenderingScene::Update(float _deltaTime)
@@ -289,9 +231,6 @@ void DeferredRenderingScene::Update(float _deltaTime)
 
 	// Update Lights
 	LightManager::GetInstance()->Update(_deltaTime);
-
-	// (Removed old viewDiff check: mPrevViewProj == mCurrViewProj here, so it never fired.
-	//  Camera cuts are handled in the temporal pass via mCameraCutThreshold.)
 }
 
 void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
@@ -307,13 +246,10 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Sun Shadow Pass");
 	mGpuProfiler.Begin(GpuPass::SunShadow);
 
-	if (mSunEnabled)
+	if (mSun->mEnabled && mSun->mCastShadow)
 	{
-		// Direction from angles
-		float az = glm::radians(mSunAzimuth);
-		float el = glm::radians(mSunElevation);
-		glm::vec3 toSun = glm::normalize(glm::vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az)));
-		mSunDirection = -toSun;
+		mSun->UpdateDirection();
+		glm::vec3 toSun = -mSun->mDirection;
 
 		glm::vec3 up = (abs(toSun.y) > 0.99f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
 		glm::vec3 eye = mSunTarget + toSun * 50.0f;
@@ -322,7 +258,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		glm::mat4 sunProj = glm::ortho(-mSunOrthoSize, mSunOrthoSize, -mSunOrthoSize, mSunOrthoSize, 1.0f, 100.0f);
 		mSunViewProj = sunProj * sunView;
 
-		mShadowMap.Bind();                       // binds FBO + sets viewport to shadow map size
+		mSunShadowMap.Bind();                       // binds FBO + sets viewport to shadow map size
 
 		glEnable(GL_DEPTH_TEST);
 		glDepthMask(GL_TRUE);
@@ -339,7 +275,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glEnable(GL_CULL_FACE);
 
-		mShadowMap.Unbind();
+		mSunShadowMap.Unbind();
 	}
 
 	mGpuProfiler.End(GpuPass::SunShadow);
@@ -506,15 +442,11 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		}
 	}
 
-	// Sun
-	mScreenSpaceRenderPassShaderProgram->SetInt("u_SunEnabled", mSunEnabled ? 1 : 0);
-	mScreenSpaceRenderPassShaderProgram->SetVec3("u_SunDirection", mSunDirection);
-	mScreenSpaceRenderPassShaderProgram->SetVec3("u_SunColor", mSunColor);
-	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunIntensity", mSunIntensity);
+	// Pass Sun Light Info To Shader
 	mScreenSpaceRenderPassShaderProgram->SetMat4("u_SunViewProj", mSunViewProj);
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunShadowBias", mSunShadowBias);
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunNormalOffset", mSunNormalOffset);
-	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_SunShadowMap", 5, mShadowMap.GetShadowTextureId());
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_SunShadowMap", 5, mSunShadowMap.GetShadowTextureId());
 
 	// Render fullscreen quad
 	mScreenQuadNode->Render(mScreenSpaceRenderPassShaderProgram);
@@ -618,7 +550,10 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 
 			// Extract forward from view matrix: view's 3rd column is -forward in OpenGL convention
 			glm::vec3 currForward = -glm::vec3(view[2][0], view[2][1], view[2][2]);
-			if (glm::length(currForward) < 1e-6f) currForward = glm::vec3(0.0f, 0.0f, -1.0f);
+			if (glm::length(currForward) < 1e-6f)
+			{
+				currForward = glm::vec3(0.0f, 0.0f, -1.0f);
+			}
 			currForward = glm::normalize(currForward);
 
 			// Translation delta (world units)
@@ -763,6 +698,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mFinalCompositeShader->Enable();
 	mFinalCompositeShader->SetTextureForUniformSampler("u_DirectLighting", 0, mDirectLightingFB.GetColorTexture(0));
 	mFinalCompositeShader->SetFloat("u_Exposure", mExposure);
+	mFinalCompositeShader->SetInt("u_GiEnabled", mGiEnabled ? 1 : 0);
 
 	GLuint tex = 0;
 
@@ -820,42 +756,18 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::SetNextWindowSize(ImVec2(400.0f, 0.0f), ImGuiCond_Always);
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse;
 
-	ImGui::Begin("SSGI Settings", nullptr, windowFlags);
+	ImGui::Begin("SSGI", nullptr, windowFlags);
 
-
-	// Sky + Exposure
-	ImGui::PushID("Sky");
-	ImGui::PushItemWidth(200);
-	ImGui::ColorEdit3("Sky Color", &mSkyColor.x);					// compact swatch, opens picker on click
-	ImGui::SliderFloat("Sky Intensity", &mSkyIntensity, 0.0f, 1.0f);
-	ImGui::SliderFloat("Exposure", &mExposure, 0.1f, 4.0f);
-	ImGui::PopItemWidth();
-	ImGui::PopID();
-
-	ImGui::Separator();
-	
-	ImGui::PushItemWidth(200);
-	ImGui::SliderFloat("Max Shadow Softness", &mMaxShadowRadius, 0.0f, 0.15f, "%.3f");
+	ImGui::PushID("GI");
+	ImGui::Checkbox("Enabled (G)", &mGiEnabled);
+	ImGui::SameLine(220);
+	ImGui::PushItemWidth(150);
+	ImGui::DragFloat("##GI Strength", &mGiStrength, 0.01f, 0.0f, 5.0f, "Strength: %.2f");
 	ImGui::PopItemWidth();
 	if (ImGui::IsItemHovered())
 	{
-		ImGui::SetTooltip("Caps the point-light PCF disk. 0 = hard shadows, higher = softer.");
+		ImGui::SetTooltip("Overall intensity of the indirect lighting.");
 	}
-	
-	ImGui::Separator();
-
-	ImGui::PushItemWidth(200);
-	ImGui::SliderFloat("Specular Scale", &mSpecularScale, 0.0f, 1.0f);
-	ImGui::PopItemWidth();
-
-	// GI controls
-	ImGui::PushID("GI");
-	ImGui::TextUnformatted("Global Illumination");
-	ImGui::SameLine(220);
-	ImGui::PushItemWidth(120);
-	ImGui::DragFloat("##GI Strength", &mGiStrength, 0.01f, 0.0f, 5.0f, "Strength: %.2f");
-	ImGui::PopItemWidth();
-	if (ImGui::IsItemHovered()) ImGui::SetTooltip("Overall intensity of the indirect lighting.");
 	ImGui::PopID();
 
 	ImGui::Separator();
@@ -879,18 +791,6 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::PopID();
 
 	ImGui::Spacing();
-
-	if (ImGui::CollapsingHeader("Sun", ImGuiTreeNodeFlags_DefaultOpen))
-	{
-		ImGui::Checkbox("Enabled##Sun", &mSunEnabled);
-		ImGui::SliderFloat("Azimuth", &mSunAzimuth, 0.0f, 360.0f);
-		ImGui::SliderFloat("Elevation", &mSunElevation, 5.0f, 89.0f);
-		ImGui::ColorEdit3("Color##Sun", &mSunColor.x);
-		ImGui::SliderFloat("Intensity##Sun", &mSunIntensity, 0.0f, 20.0f);
-		ImGui::DragFloat("Shadow Bias", &mSunShadowBias, 0.0001f, 0.0f, 0.02f, "%.4f");
-		ImGui::DragFloat("Normal Offset", &mSunNormalOffset, 0.005f, 0.0f, 0.2f, "%.3f");
-		ImGui::DragFloat("Ortho Size", &mSunOrthoSize, 0.5f, 5.0f, 60.0f);
-	}
 
 	// SSGI sampling and ray settings
 	if (ImGui::CollapsingHeader("Sampling & Rays", ImGuiTreeNodeFlags_DefaultOpen))
@@ -984,19 +884,6 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::Spacing();
 	ImGui::TextDisabled("Tip: Use lower Rays/Steps for faster performance.\nIncrease A-Trous passes to reduce residual noise.");
 
-	if (ImGui::CollapsingHeader("GPU Timings", ImGuiTreeNodeFlags_DefaultOpen))
-	{
-		ImGui::Text("Resolution: %dx%d (SSGI %dx%d)",
-			Application::GetInstance()->GetWindowWidth(),
-			Application::GetInstance()->GetWindowHeight(), mSsgiW, mSsgiH);
-		for (int p = 0; p < GpuProfiler::kPassCount; ++p)
-		{
-			ImGui::Text("%-18s %6.3f ms", GpuProfiler::GetName((GpuPass)p), mGpuProfiler.GetMs((GpuPass)p));
-		}
-		ImGui::Separator();
-		ImGui::Text("%-18s %6.3f ms", "Total GPU", mGpuProfiler.GetTotalMs());
-	}
-
 	ImGui::End(); // SSGI Settings
 
 	// Render gizmos and unlit elements
@@ -1007,6 +894,113 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	glDisable(GL_BLEND);
 }
 
+void DeferredRenderingScene::RenderSettingsGui()
+{
+	ImGui::Separator();
+
+	ImGui::TextUnformatted("Scene (1 / 2 / 3)");
+	if (ImGui::RadioButton("Cornell Box", mActivePreset == ScenePreset::CORNELL))
+	{
+		ApplyScenePreset(ScenePreset::CORNELL);
+	}
+	ImGui::SameLine();
+	if (ImGui::RadioButton("Sponza Day", mActivePreset == ScenePreset::SPONZA_DAY))
+	{
+		ApplyScenePreset(ScenePreset::SPONZA_DAY);
+	}
+	ImGui::SameLine();
+	if (ImGui::RadioButton("Sponza Night", mActivePreset == ScenePreset::SPONZA_NIGHT))
+	{
+		ApplyScenePreset(ScenePreset::SPONZA_NIGHT);
+	}
+
+	ImGui::Separator();
+
+	ImGui::PushItemWidth(200);
+	ImGui::ColorEdit3("Sky Color", &mSkyColor.x);
+	ImGui::SliderFloat("Sky Intensity", &mSkyIntensity, 0.0f, 1.0f);
+	ImGui::SliderFloat("Exposure", &mExposure, 0.1f, 4.0f);
+	ImGui::SliderFloat("Specular Scale", &mSpecularScale, 0.0f, 1.0f);
+	ImGui::SliderFloat("Shadow Softness", &mMaxShadowRadius, 0.0f, 0.15f, "%.3f");
+	if (ImGui::IsItemHovered())
+	{
+		ImGui::SetTooltip("Caps the point-light PCF disk. 0 = hard shadows, higher = softer.");
+	}
+	ImGui::PopItemWidth();
+
+	if (ImGui::CollapsingHeader("Sun"))
+	{
+		ImGui::PushItemWidth(200);
+
+		ImGui::Checkbox("Enabled##Sun", &mSun->mEnabled);
+
+		float azimuth = 90.0f - mSun->mEulerAngles.y;
+		float elevation = -mSun->mEulerAngles.x;
+		bool changed = false;
+		changed |= ImGui::SliderFloat("Azimuth", &azimuth, 0.0f, 360.0f);
+		changed |= ImGui::SliderFloat("Elevation", &elevation, 5.0f, 89.0f);
+		if (changed)
+		{
+			SetSunAngles(azimuth, elevation);
+		}
+
+		ImGui::ColorEdit3("Color##Sun", &mSun->mDiffuseColor.x);
+		ImGui::SliderFloat("Intensity##Sun", &mSun->mIntensity, 0.0f, 50.0f);
+
+		ImGui::Separator();
+		ImGui::TextDisabled("Shadow Map");
+		ImGui::DragFloat("Shadow Bias", &mSunShadowBias, 0.0001f, 0.0f, 0.02f, "%.4f");
+		ImGui::DragFloat("Normal Offset", &mSunNormalOffset, 0.005f, 0.0f, 0.2f, "%.3f");
+		ImGui::DragFloat("Ortho Size", &mSunOrthoSize, 0.5f, 5.0f, 60.0f);
+
+		ImGui::PopItemWidth();
+	}
+
+	if (ImGui::CollapsingHeader("Camera"))
+	{
+		Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
+		if (cam)
+		{
+			glm::vec3 p = cam->GetPosition();
+			glm::vec3 e = cam->GetEulerAngles();
+			ImGui::Text("Pos   %.3f, %.3f, %.3f", p.x, p.y, p.z);
+			ImGui::Text("Euler %.3f, %.3f, %.3f", e.x, e.y, e.z);
+			if (ImGui::Button("Copy as CameraView"))
+			{
+				char buf[192];
+				snprintf(buf, sizeof(buf), "{ glm::vec3(%.3ff, %.3ff, %.3ff), glm::vec3(%.3ff, %.3ff, %.3ff) }",
+					p.x, p.y, p.z, e.x, e.y, e.z);
+				ImGui::SetClipboardText(buf);
+			}
+		}
+	}
+	
+	if (ImGui::CollapsingHeader("Controls"))
+	{
+		ImGui::Text("Arrow Keys      : Move camera");
+		ImGui::Text("Space / LShift  : Up / Down");
+		ImGui::Text("Right Mouse     : Rotate");
+		ImGui::Text("1 / 2 / 3       : Switch scene");
+		ImGui::Text("G				 : Toggle GI");
+		ImGui::Text("F1				 : Show/Hide UI");
+	}
+
+	if (ImGui::CollapsingHeader("GPU Timings", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		ImGui::Text("Resolution: %dx%d (SSGI %dx%d)",
+			Application::GetInstance()->GetWindowWidth(),
+			Application::GetInstance()->GetWindowHeight(), mSsgiW, mSsgiH);
+
+		for (int p = 0; p < GpuProfiler::kPassCount; ++p)
+		{
+			ImGui::Text("%-18s %6.3f ms", GpuProfiler::GetName((GpuPass)p), mGpuProfiler.GetMs((GpuPass)p));
+		}
+
+		ImGui::Separator();
+		ImGui::Text("%-18s %6.3f ms", "Total GPU", mGpuProfiler.GetTotalMs());
+	}
+}
+
 void DeferredRenderingScene::Input(GLFWwindow* _window, float _deltaTime)
 {
 
@@ -1014,7 +1008,27 @@ void DeferredRenderingScene::Input(GLFWwindow* _window, float _deltaTime)
 
 void DeferredRenderingScene::KeyCallback(int _key, int _action)
 {
+	if (ImGui::GetIO().WantCaptureKeyboard || _action != GLFW_PRESS)
+	{
+		return;
+	}
 
+	if (_key == GLFW_KEY_1)
+	{
+		ApplyScenePreset(ScenePreset::CORNELL);
+	}
+	else if (_key == GLFW_KEY_2)
+	{
+		ApplyScenePreset(ScenePreset::SPONZA_DAY);
+	}
+	else if (_key == GLFW_KEY_3)
+	{
+		ApplyScenePreset(ScenePreset::SPONZA_NIGHT);
+	}
+	else if (_key == GLFW_KEY_G)
+	{
+		mGiEnabled = !mGiEnabled;
+	}
 }
 
 void DeferredRenderingScene::MousePressCallback(double _mouseX, double _mouseY)
@@ -1046,4 +1060,107 @@ void DeferredRenderingScene::ReseedTemporalHistory()
 
 	// Reset temporal smoothing state
 	mSmoothedAlpha = mAlpha;
+}
+
+void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
+{
+	mActivePreset = _preset;
+
+	if (_preset == ScenePreset::CORNELL)
+	{
+		mSceneModel = mCornellModel;
+
+		mSun->mEnabled = false;
+		mSkyIntensity = 0.0f;
+		mExposure = 1.0f;
+		mSpecularScale = 0.0f;
+		mMaxShadowRadius = 0.035f;
+
+		mMaxDistance = 3.0f;
+		mMaxSteps = 16;
+		mThickness = 0.15f;
+
+		mLamp->mEnabled = true;
+		mLamp->mPosition = glm::vec3(0.0f, 1.828f, 0.0f);
+		mLamp->mDiffuseColor = glm::vec3(252.0f / 255.0f, 249.0f / 255.0f, 217.0f / 255.0f);
+		mLamp->mRange = 10.0f;
+		mLamp->mIntensity = 2.2f;
+		mLamp->mLightSize = 1.0f;
+		mLamp->mKernelScale = 1.0f;
+
+		ApplyCameraView(mCornellView);
+	}
+	else
+	{
+		mSceneModel = mSponzaModel;
+
+		mSpecularScale = 1.0f;
+		mMaxShadowRadius = 0.05f;
+		mMaxDistance = 4.0f;
+		mMaxSteps = 16;
+		mThickness = 0.3f;
+
+		if (_preset == ScenePreset::SPONZA_DAY)
+		{
+			mSun->mEnabled = true;
+			mSun->mIntensity = 20.0f;
+			SetSunAngles(97.0f, 74.5f);
+			mSkyIntensity = 0.2f;
+			mExposure = 1.16f;
+
+			mLamp->mEnabled = false;
+
+			ApplyCameraView(mSponzaDayView);
+		}
+		else
+		{
+			mSun->mEnabled = false;
+			mSkyIntensity = 0.0f;
+			mExposure = 2.0f;
+
+			mLamp->mEnabled = true;
+			mLamp->mPosition = glm::vec3(6.6f, 2.5f, -0.2f);
+			mLamp->mDiffuseColor = glm::vec3(1.0f, 0.97f, 0.85f);
+			mLamp->mRange = 6.3f;
+			mLamp->mIntensity = 0.5f;
+			mLamp->mLightSize = 1.0f;
+			mLamp->mKernelScale = 1.0f;
+
+			ApplyCameraView(mSponzaNightView);
+		}
+	}
+
+	mLamp->mFarPlane = mLamp->mRange;
+	mLamp->UpdateAttenutationParams();
+
+	mTemporalIndex = 0;
+}
+
+void DeferredRenderingScene::ApplyCameraView(const CameraView& _cameraView)
+{
+	Ref<Camera> camera = SceneManager::GetInstance()->GetDefaultCamera();
+	if (!camera)
+	{
+		return;
+	}
+
+	camera->SetPosition(_cameraView.position);
+	camera->SetEulerAngles(_cameraView.eulerAngles.x, _cameraView.eulerAngles.y, _cameraView.eulerAngles.z);
+	camera->Update(0.0f);
+
+	mPrevCameraPos = camera->GetPosition();
+
+	glm::mat4 view = camera->GetViewMatrix();
+	mPrevCameraForward = -glm::vec3(view[2][0], view[2][1], view[2][2]);
+	if (glm::length(mPrevCameraForward) < 1e-6f)
+	{
+		mPrevCameraForward = glm::vec3(0.0f, 0.0f, -1.0f);
+	}
+	mPrevCameraForward = glm::normalize(mPrevCameraForward);
+}
+
+void DeferredRenderingScene::SetSunAngles(float _azimuthDeg, float _elevationDeg)
+{
+	mSun->mEulerAngles = glm::vec3(-_elevationDeg, 90.0f - _azimuthDeg, 0.0f);
+	mSun->UpdateDirection();
 }

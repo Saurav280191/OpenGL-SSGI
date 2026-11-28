@@ -16,6 +16,30 @@
 #include "ShadowMap.h"
 #include "PointShadowMap.h"
 #include "GpuProfiler.h"
+#include "LightManager.h"
+
+enum class ScenePreset
+{
+	CORNELL,
+	SPONZA_DAY,
+	SPONZA_NIGHT
+};
+
+struct CameraView
+{
+	glm::vec3 position;
+	glm::vec3 eulerAngles;
+};
+
+enum class DebugView
+{
+	NONE,
+	RAWSSGI,
+	HISTORY,
+	VARIANCE,
+	MOTION,
+	DEPTH
+};
 
 class DeferredRenderingScene : public Scene
 {
@@ -27,6 +51,7 @@ public:
 	void Update(float _deltaTime) override;
 	void Render(const Ref<Camera>& _camera) override;
 	void RenderGui(const Ref<Camera>& _camera) override;
+	void RenderSettingsGui() override;
 
 	void Input(GLFWwindow* _window, float _deltaTime) override;
 	void KeyCallback(int _key, int _action) override;
@@ -35,8 +60,16 @@ public:
 private:
 	FrameBuffer& GetCurrentHistoryFB() { return mSSGIHistoryPingPong ? mSSGIHistoryFB : mSSGIHistoryFB_Prev; }
 	FrameBuffer& GetPreviousHistoryFB() { return mSSGIHistoryPingPong ? mSSGIHistoryFB_Prev : mSSGIHistoryFB; }
+	FrameBuffer& GetCurrentVarianceFB() { return mVarianceFB[mVarianceIndex]; }
+	FrameBuffer& GetPreviousVarianceFB() { return mVarianceFB[1 - mVarianceIndex]; }
 
 	void ReseedTemporalHistory();
+	
+	void ApplyScenePreset(ScenePreset _preset);
+
+	void ApplyCameraView(const CameraView& _cameraView);
+
+	void SetSunAngles(float _azimuthDeg, float _elevationDeg);
 
 	// Shader to render scene without lighting
 	Ref<ShaderProgram> mUnlitShaderProgram;
@@ -59,16 +92,12 @@ private:
 	// Shader for motion vector
 	Ref<ShaderProgram> mDownsampleMotionShaderProgram;
 
-	// Active scene model (Sponza or Cornell box, chosen by mUseSponza)
+	// Active scene model (Sponza or Cornell box)
 	std::pair<Ref<Node>, Ref<Model>> mSceneModel;
-
-	bool mUseSponza = true;
 
 	Ref<Node> mScreenQuadNode;
 
 	GeometryBuffer mGBuffer;
-	ShadowMap mShadowMap;
-	PointShadowMap mPointShadowMap;
 
 	FrameBuffer mDirectLightingFB;
 
@@ -87,8 +116,6 @@ private:
 	// Variance ping-pong: read last frame's mean/mean2 from one, write this frame's into the other
 	FrameBuffer mVarianceFB[2];
 	int         mVarianceIndex = 0;
-	FrameBuffer& GetCurrentVarianceFB() { return mVarianceFB[mVarianceIndex]; }
-	FrameBuffer& GetPreviousVarianceFB() { return mVarianceFB[1 - mVarianceIndex]; }
 
 	FrameBuffer mMotionSSGIFB;
 
@@ -107,6 +134,7 @@ private:
 	GpuProfiler mGpuProfiler;
 
 	// SSGI Pass Params
+	bool	mGiEnabled = true;
 	float	mGiStrength;
 	int		mMaxSteps;
 	int		mNumRays;
@@ -150,35 +178,38 @@ private:
 
 	Ref<ShaderProgram> mDirShadowShaderProgram;
 
+	// Sky params
 	glm::vec3 mSkyColor;
 	float mSkyIntensity;
 
-	bool		mSunEnabled = true;
-	float		mSunAzimuth = 20.0f;		// Degrees, around Y
-	float		mSunElevation = 40.0f;	// Degrees above horizon
-	glm::vec3	mSunColor = glm::vec3(1.0f, 0.95f, 0.85f);
-	float		mSunIntensity = 6.0f;
-	float		mSunShadowBias = 0.002f;
-	float		mSunNormalOffset = 0.03f;
-	float		mSunOrthoSize = 22.0f;   // Half-size of the shadow box (Sponza at 0.01 scale)
-	glm::vec3	mSunTarget = glm::vec3(0.0f, 6.0f, 0.0f);
-	glm::vec3	mSunDirection = glm::vec3(0.0f, -1.0f, 0.0f);
-	glm::mat4	mSunViewProj = glm::mat4(1.0f);
+	// Sun shadow
+	ShadowMap		mSunShadowMap;
+	float			mSunShadowBias		= 0.002f;
+	float			mSunNormalOffset	= 0.03f;
+	float			mSunOrthoSize		= 22.0f;
+	glm::vec3		mSunTarget			= glm::vec3(0.0f, 6.0f, 0.0f);
+	glm::mat4		mSunViewProj		= glm::mat4(1.0f);
 	
-	float		mMaxShadowRadius = 0.05f;
-	float		mSpecularScale = 1.0f;
+	// Point shadow
+	PointShadowMap	mPointShadowMap;
+	float			mMaxShadowRadius = 0.05f;
 
-	enum class DebugView {
-		NONE,
-		RAWSSGI,
-		HISTORY,
-		VARIANCE,
-		MOTION,
-		DEPTH
-	};
+	float			mSpecularScale = 1.0f;
 
+	std::pair<Ref<Node>, Ref<Model>> mSponzaModel;
+	std::pair<Ref<Node>, Ref<Model>> mCornellModel;
+	
+	// Lights reference to control 
+	Ref<PointLight> mLamp;
+	Ref<DirectionalLight> mSun;
+	
+	ScenePreset mActivePreset = ScenePreset::SPONZA_DAY;
 	DebugView mDebugView = DebugView::NONE;
 
 	int mSsgiW;
 	int mSsgiH;
+
+	CameraView mCornellView = { glm::vec3(0.0f, 1.0f, 2.74f), glm::vec3(0.0f) };
+	CameraView mSponzaDayView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
+	CameraView mSponzaNightView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
 };

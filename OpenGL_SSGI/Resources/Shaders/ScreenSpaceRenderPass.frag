@@ -1,15 +1,13 @@
 /***
  * SSGI Demo - Real-time Screen-Space Global Illumination (OpenGL 4.6)
  * File        : ScreenSpaceRenderPass.frag
- * Description : Author : Saurav Sikarwar
+ * Description : Deferred lighting pass: PBR point and directional lights, PCF shadows, sky ambient
  * Author      : Saurav Sikarwar
  * Contact     : sauravsikarwar28@hotmail.com
  * Copyright (c) 2026 Saurav Sikarwar. Licensed under the MIT License (see LICENSE).
  */
 #version 460 core
 const float PI = 3.14159265;
-
-const int MAX_POINT_LIGHTS = 16;
 
 in vec2 v_TexCoord;
 
@@ -18,68 +16,61 @@ uniform sampler2D u_TextureAlbedo;
 uniform sampler2D u_TextureDepth;
 uniform sampler2D u_TextureMR_AO;
 
-uniform vec3 u_SkyColor;
-uniform float u_SkyIntensity;
-
-// Point shadow map (cubemap)
-uniform samplerCube u_PointShadowMap;
-uniform float u_FarPlane;
-
-uniform vec3 u_ViewPos;
-
-uniform mat4 u_InvViewProjMatrix;
-
-// Directional sun
-uniform int             u_SunEnabled;
-uniform vec3            u_SunDirection;    // direction the light travels (sun -> scene), normalized
-uniform vec3            u_SunColor;
-uniform float           u_SunIntensity;
-uniform sampler2DShadow u_SunShadowMap;
-uniform mat4            u_SunViewProj;
-uniform float           u_SunShadowBias;
-uniform float           u_SunNormalOffset;
-
 // Point lights
+const int MAX_POINT_LIGHTS = 16;
+
 struct PointLight 
 {
-    vec3 position;
-    vec3 color;
-    float intensity;
-    float range;
+    vec3    position;
+    vec3    color;
+    float   intensity;
+    float   range;
 
-    int castShadow;
-    float shadowStrength;
+    int     castShadow;
+    float   shadowStrength;
 };
 
 uniform int u_NumPointLights;
 uniform PointLight u_PointLights[MAX_POINT_LIGHTS];
 
-uniform float u_LightSize;
-uniform float u_KernelScale;
-uniform float u_MaxShadowRadius;
+// Point light shadow
+uniform samplerCube u_PointShadowMap;
+uniform float       u_FarPlane;
+uniform float       u_LightSize;
+uniform float       u_KernelScale;
+uniform float       u_MaxShadowRadius;
+
+// Directional lights
+const int MAX_DIRECTIONAL_LIGHTS = 4;
+
+struct DirectionalLight
+{
+    vec3    direction;
+    vec3    color;
+    float   intensity;
+    int     castShadow;
+    float   shadowStrength;
+};
+
+uniform int              u_NumDirectionalLights;
+uniform DirectionalLight u_DirectionalLights[MAX_DIRECTIONAL_LIGHTS];
+
+// Directional light shadow (light 0)
+uniform sampler2DShadow u_SunShadowMap;
+uniform mat4            u_SunViewProj;
+uniform float           u_SunShadowBias;
+uniform float           u_SunNormalOffset;
+
+// Sky
+uniform vec3  u_SkyColor;
+uniform float u_SkyIntensity;
+
+// Material / view
 uniform float u_SpecularScale;
+uniform vec3  u_ViewPos;
+uniform mat4  u_InvViewProjMatrix;
 
 out vec4 FragColor;
-
-// Poisson disk samples (16)
-const vec2 poissonDisk[16] = vec2[](
-    vec2(-0.94201624, -0.39906216),
-    vec2(0.94558609, -0.76890725),
-    vec2(-0.094184101, -0.92938870),
-    vec2(0.34495938, 0.29387760),
-    vec2(-0.91588581, 0.45771432),
-    vec2(-0.81544232, -0.87912464),
-    vec2(-0.38277543, 0.27676845),
-    vec2(0.97484398, 0.75648379),
-    vec2(0.44323325, -0.97511554),
-    vec2(0.53742981, -0.47373420),
-    vec2(-0.26496911, -0.41893023),
-    vec2(0.79197514, 0.19090188),
-    vec2(-0.24188840, 0.99706507),
-    vec2(-0.81409955, 0.91437590),
-    vec2(0.19984126, 0.78641367),
-    vec2(0.14383161, -0.14100790)
-);
 
 // Smooth, well-distributed per-pixel noise (Jimenez 2014)
 float InterleavedGradientNoise(vec2 p)
@@ -133,27 +124,6 @@ float ComputePointShadowPCF(vec3 worldPos, PointLight light)
     }
 
     shadow /= float(samples);
-    return shadow * light.shadowStrength;
-}
-
-// Point light shadow (cubemap)
-float ComputePointShadow(vec3 worldPos, PointLight light)
-{
-    if (light.castShadow == 0)
-        return 0.0;
-
-    vec3 lightToFrag = worldPos - light.position;
-    float currentDist = length(lightToFrag);
-
-    // Sample depth from cubemap (stored in [0, farPlane])
-    float closestDepth = texture(u_PointShadowMap, normalize(lightToFrag)).r;
-    closestDepth *= u_FarPlane;
-
-    // Simple bias to reduce acne
-    float bias = 0.05;
-    float shadow = currentDist - bias > closestDepth ? 1.0 : 0.0;
-
-    // Blend with shadowStrength
     return shadow * light.shadowStrength;
 }
 
@@ -280,12 +250,6 @@ void main()
     float ao        = mr_ao.b;
 
     vec3 N  = normalize(normal);
-    if (any(isnan(N)))
-    {
-        FragColor = vec4(1.0, 0.0, 1.0, 1.0);   // magenta = broken normal
-        return;
-    }
-
     vec3 V  = normalize(u_ViewPos - worldPos);
     vec3 F0 = mix(vec3(0.04), albedo, metallic);
 
@@ -316,15 +280,25 @@ void main()
     }
 
     // Directional sun
-    if (u_SunEnabled != 0)
+     for (int i = 0; i < u_NumDirectionalLights; i++)
     {
-        vec3 L = normalize(-u_SunDirection);
+        DirectionalLight light = u_DirectionalLights[i];
+        if (light.intensity <= 0.0)
+        {
+            continue;
+        }
+
+        vec3 L    = normalize(-light.direction);
         vec3 brdf = EvaluateBRDF(N, V, L, albedo, metallic, roughness, F0);
 
         if (dot(brdf, brdf) > 0.0)
         {
-            float shadow = ComputeSunShadow(worldPos, N, L);
-            Lo += (1.0 - shadow) * brdf * u_SunColor * u_SunIntensity;
+            float shadow = 0.0;
+            if (i == 0 && light.castShadow != 0)
+            {
+                shadow = ComputeSunShadow(worldPos, N, L) * light.shadowStrength;
+            }
+            Lo += (1.0 - shadow) * brdf * light.color * light.intensity;
         }
     }
 

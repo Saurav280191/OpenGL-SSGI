@@ -61,6 +61,11 @@ void SceneManager::Render()
 
 void SceneManager::RenderGUI()
 {
+	if (!mShowGui)
+	{
+		return;
+	}
+
 	// Start a new ImGui frame
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
@@ -97,91 +102,28 @@ void SceneManager::RenderGUI()
 			}
 		}
 
-	// Properties GUI
-	ImGui::SetNextWindowPos(ImVec2(Application::GetInstance()->GetWindowWidth() - 300.0f, 0));
-	ImGui::SetNextWindowSize(ImVec2(300, 250));
+	const float settingsWidth = 400.0f;
+	ImGui::SetNextWindowPos(ImVec2((float)Application::GetInstance()->GetWindowWidth() - settingsWidth, 0.0f), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(ImVec2(settingsWidth, 0.0f), ImGuiCond_Always);
 
-	ImGui::Begin("Game Settings", nullptr, ImGuiWindowFlags_NoResize);
+	ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
 	{
-		ImGui::Separator();
-		ImGui::Text("			CONTROLS");
-		ImGui::Separator();
-		ImGui::Text("Arrow Keys       : Move Free Camera");
-		ImGui::Text("Space/LeftShift  : Adjust Height");
-		ImGui::Text("RightMouseButton : Rotate");
-
-		ImGui::Text("\n");
-		ImGui::Separator();
-
-		ImGui::Text("			  STATS");
-		ImGui::Separator();
-		
 		ImGui::Text("%.3f ms/frame (%.1f FPS)", 1000.0f / ImGui::GetIO().Framerate, ImGui::GetIO().Framerate);
-		ImGui::Text("V-Sync");
-		ImGui::SameLine();
-		ImGui::Spacing();
-		ImGui::SameLine();
-		
-		if (ImGui::Checkbox("##V-Sync", &Application::GetInstance()->mVSync))
+		ImGui::SameLine(250.0f);
+		if (ImGui::Checkbox("V-Sync", &Application::GetInstance()->mVSync))
 		{
 			Application::GetInstance()->UpdateVSync();
 		}
 
-		ImGui::Separator();
+		if (mCurrentScene)
+		{
+			mCurrentScene->RenderSettingsGui();
+		}
 	}
 	ImGui::End();
-	
-	{
-		/*ImGui::SetNextWindowPos(ImVec2(0.0f, Application::GetInstance()->GetWindowHeight() - 300.0f));
-		ImGui::SetNextWindowSize(ImVec2(300, 300));
-		ImGui::Begin("Object Properties", nullptr, ImGuiWindowFlags_NoResize);
-
-		ImGui::Text("Albedo Map");
-		ImGui::SameLine();
-		ImGui::Checkbox("##AlbedoMap", &mAlbedoMapActive);
-
-		ImGui::Text("Normal Map");
-		ImGui::SameLine();
-		ImGui::Checkbox("##NormalMap", &mNormalMapActive);
-
-		ImGui::Text("Roughness Map");
-		ImGui::SameLine();
-		ImGui::Checkbox("##RoughnessMap", &mRoughnessMapActive);
-
-		ImGui::Text("Metallic Map");
-		ImGui::SameLine();
-		ImGui::Checkbox("##MetallicMap", &mMetallicMapActive);
-
-		ImGui::Text("Ambient Occlusion Map");
-		ImGui::SameLine();
-		ImGui::Checkbox("##AmbientOcclusionMap", &mAoMapActive);
-
-		ImGui::Text("Normal Strength");
-		ImGui::SliderFloat("##Normal Strength", &mNormalStrength, 0.0f, 10.0f);
-
-		ImGui::Text("Metallic Strength");
-		ImGui::SliderFloat("##Metallic Strength", &mMetallicStrength, 0.0f, 1.0f);
-
-		ImGui::Text("Roughness Strength");
-		ImGui::SliderFloat("##Roughness Strength", &mRoughnessStrength, 0.0f, 1.0f);
-
-		ImGui::Text("Ambient-Occlusion Strength");
-		ImGui::SliderFloat("##Ambient-Occlusion Strength", &mAoStrength, 0.0f, 1.0f);
-
-		ImGui::Text("Exposure");
-		ImGui::SliderFloat("##Exposure Strength", &mExposure, 0.5f, 2.2f);
-
-		ImGui::Text("Roughness");
-		ImGui::SliderFloat("##Roughness", &mRoughness, 0.0f, 1.0f);
-
-		ImGui::Text("Metallic");
-		ImGui::SliderFloat("##Metallic", &mMetallic, 0.0f, 1.0f);
-
-		ImGui::End();*/
-	}
 
 	ImGui::SetNextWindowPos(ImVec2(0, 0));
-	ImGui::SetNextWindowSize(ImVec2(300, Application::GetInstance()->GetWindowHeight() * 0.4f));
+	ImGui::SetNextWindowSize(ImVec2(300, Application::GetInstance()->GetWindowHeight() * 0.5f));
 	// Renders ImGui elements to select and manipulate light params
 	ImGui::Begin("Light Properties", nullptr, ImGuiWindowFlags_NoResize);
 	ImVec2 lightWindowSize = ImGui::GetWindowSize();
@@ -220,30 +162,6 @@ void SceneManager::Input(GLFWwindow* _window, float _deltaTime)
 
 void SceneManager::KeyCallback(int _key, int _action)
 {
-	// Key inputs for Camera Mode
-	{
-		//if (_key == GLFW_KEY_TAB && _action == GLFW_PRESS)
-		//{
-		//	if (mSelectedCameraModeFromDropDown == CameraMode::ORBIT)
-		//		mDefaultCameraPtr->ToggleOrbiting();
-		//}
-
-		//// V to switch between Free and Orbit camera modes
-		//if (_key == GLFW_KEY_V && _action == GLFW_PRESS)
-		//{
-		//	if (mSelectedCameraModeFromDropDown == (int)CameraMode::FREE)
-		//	{
-		//		mDefaultCameraPtr->ChangeMode(CameraMode::ORBIT);
-		//		mSelectedCameraModeFromDropDown = (int)CameraMode::ORBIT;
-		//	}
-		//	else
-		//	{
-		//		mDefaultCameraPtr->ChangeMode(CameraMode::FREE);
-		//		mSelectedCameraModeFromDropDown = (int)CameraMode::FREE;
-		//	}
-		//}
-	}
-
 	// Key inputs for Manipulator
 	{
 		// Toggle between Rotation and Translation operation for manipulator  
@@ -264,6 +182,12 @@ void SceneManager::KeyCallback(int _key, int _action)
 				mManipulateMode = ImGuizmo::MODE::LOCAL;
 
 		}
+	}
+
+	if (_key == GLFW_KEY_F1 && _action == GLFW_PRESS)
+	{
+		mShowGui = !mShowGui;
+		return;
 	}
 
 	LightManager::GetInstance()->KeyCallback(_key, _action);

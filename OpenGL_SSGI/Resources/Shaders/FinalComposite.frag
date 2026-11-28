@@ -10,6 +10,7 @@
 uniform sampler2D u_DirectLighting;
 uniform sampler2D u_IndirectGI;
 
+uniform int   u_GiEnabled;
 uniform float u_Exposure;   // 1.0 = no change
 uniform int   u_DebugView;  // 1 = show only the u_IndirectGI texture (debug views)
 
@@ -39,6 +40,11 @@ void main()
     {
         FragColor = pow(clamp(indirect, 0.0, 1.0), vec3(1.0 / 2.2));
         return;
+    }
+
+    if (u_GiEnabled == 0)
+    {
+        indirect = vec3(0.0);
     }
 
     vec3 color = texture(u_DirectLighting, v_TexCoord).rgb + indirect;
