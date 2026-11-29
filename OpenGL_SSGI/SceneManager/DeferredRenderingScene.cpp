@@ -232,7 +232,11 @@ void DeferredRenderingScene::Update(float _deltaTime)
 	// Update Lights
 	LightManager::GetInstance()->Update(_deltaTime);
 
+	// Update fade on preset switch
 	mPresetFade = std::min(1.0f, mPresetFade + _deltaTime / mPresetFadeDuration);
+
+	// Play camera animation
+	UpdateCameraPath(_deltaTime);
 }
 
 void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
@@ -1032,6 +1036,20 @@ void DeferredRenderingScene::KeyCallback(int _key, int _action)
 	{
 		mGiEnabled = !mGiEnabled;
 	}
+	else if (_key == GLFW_KEY_K)
+	{
+		Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
+		mPathStart = { cam->GetPosition(), cam->GetEulerAngles() };
+	}
+	else if (_key == GLFW_KEY_L)
+	{
+		Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
+		mPathEnd = { cam->GetPosition(), cam->GetEulerAngles() };
+	}
+	else if (_key == GLFW_KEY_P)
+	{
+		mPathTime = 0.0f;
+	}
 }
 
 void DeferredRenderingScene::MousePressCallback(double _mouseX, double _mouseY)
@@ -1177,6 +1195,41 @@ void DeferredRenderingScene::SetSunAngles(float _azimuthDeg, float _elevationDeg
 {
 	mSun->mEulerAngles = glm::vec3(-_elevationDeg, 90.0f - _azimuthDeg, 0.0f);
 	mSun->UpdateDirection();
+}
+
+void DeferredRenderingScene::UpdateCameraPath(float _deltaTime)
+{
+	if (mPathTime < 0.0f)
+	{
+		return;
+	}
+
+	Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
+	if (!cam)
+	{
+		return;
+	}
+
+	mPathTime += _deltaTime;
+	float t = glm::clamp(mPathTime / mPathDuration, 0.0f, 1.0f);
+	float s = t * t * (3.0f - 2.0f * t);
+
+	glm::vec3 startRot = mPathStart.eulerAngles;
+	glm::vec3 endRot = mPathEnd.eulerAngles;
+	float yawDelta = std::fmod(endRot.y - startRot.y + 540.0f, 360.0f) - 180.0f;
+	endRot.y = startRot.y + yawDelta;
+
+	glm::vec3 pos = glm::mix(mPathStart.position, mPathEnd.position, s);
+	glm::vec3 rot = glm::mix(startRot, endRot, s);
+
+	cam->SetPosition(pos);
+	cam->SetEulerAngles(rot.x, rot.y, rot.z);
+	cam->Update(0.0f);
+
+	if (t >= 1.0f)
+	{
+		mPathTime = -1.0f;
+	}
 }
 
 void DeferredRenderingScene::CopyPresetToClipboard()

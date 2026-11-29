@@ -71,6 +71,8 @@ private:
 
 	void SetSunAngles(float _azimuthDeg, float _elevationDeg);
 
+	void UpdateCameraPath(float _deltaTime);
+
 	void CopyPresetToClipboard();
 
 	// Shader to render scene without lighting
@@ -218,4 +220,10 @@ private:
 	CameraView mCornellView = { glm::vec3(0.0f, 1.0f, 2.74f), glm::vec3(0.0f) };
 	CameraView mSponzaDayView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
 	CameraView mSponzaNightView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
+
+	// Camera animation variables
+	CameraView mPathStart;
+	CameraView mPathEnd;
+	float mPathTime = -1.0f;
+	float mPathDuration = 8.0f;
 };
