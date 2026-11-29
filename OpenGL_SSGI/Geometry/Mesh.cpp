@@ -127,7 +127,9 @@ void Mesh::Create(std::vector<Vertex>& _vertices, std::vector<GLuint>& _indices,
 void Mesh::Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices)
 {
 	if (!mShow)
+	{
 		return;
+	}
 
 	// Bind VAO
 	mVertexArray->Bind();
@@ -171,7 +173,7 @@ void Mesh::Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<gl
 			_shaderProgram->SetBool("u_Material.hasNormalMap", false);
 		}
 
-		// Roughness Texture
+		// Metallic Texture
 		if (mMaterial.metallicMap)
 		{
 			_shaderProgram->SetTextureForUniformSampler("u_MetallicMap", METALLIC_MAP_TEXTURE_SLOT, mMaterial.metallicMap);
