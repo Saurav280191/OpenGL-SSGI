@@ -205,7 +205,9 @@ vec3 EvaluateBRDF(vec3 N, vec3 V, vec3 L, vec3 albedo, float metallic, float rou
 // Returns 0 = lit, 1 = fully shadowed
 float ComputeSunShadow(vec3 worldPos, vec3 N, vec3 L)
 {
-    vec3 offsetPos = worldPos + N * u_SunNormalOffset;
+    float NdotL = max(dot(N, L), 0.0);
+    float offsetScale = 1.0 + 2.0 * (1.0 - NdotL);
+    vec3 offsetPos = worldPos + N * u_SunNormalOffset * offsetScale;
 
     vec4 lightClip = u_SunViewProj * vec4(offsetPos, 1.0);
     vec3 proj = (lightClip.xyz / lightClip.w) * 0.5 + 0.5;
@@ -215,7 +217,6 @@ float ComputeSunShadow(vec3 worldPos, vec3 N, vec3 L)
         return 0.0;
     }
 
-    float NdotL = max(dot(N, L), 0.0);
     float bias  = max(u_SunShadowBias * (1.0 - NdotL), u_SunShadowBias * 0.1);
 
     vec2  texel = 1.0 / vec2(textureSize(u_SunShadowMap, 0));
