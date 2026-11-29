@@ -219,7 +219,7 @@ void DeferredRenderingScene::Initialize()
 	LightManager::GetInstance()->Initialize();
 
 	mSmoothedAlpha = mAlpha;
-	ApplyScenePreset(ScenePreset::SPONZA_DAY);
+	ApplyScenePreset(ScenePreset::CORNELL);
 }
 
 void DeferredRenderingScene::Update(float _deltaTime)
