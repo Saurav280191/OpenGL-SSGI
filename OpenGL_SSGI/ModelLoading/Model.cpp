@@ -155,50 +155,46 @@ void Model::ProcessObjMeshes(const tinyobj::attrib_t& attrib,
 
     for (const auto& shape : shapes)
     {
-        // Group faces by material
-        std::unordered_map<int, std::vector<size_t>> materialToFaces;
+        const size_t numFaces = shape.mesh.num_face_vertices.size();
 
-        for (size_t f = 0; f < shape.mesh.num_face_vertices.size(); f++)
+        std::vector<size_t> faceOffsets(numFaces);
+        size_t offset = 0;
+        for (size_t f = 0; f < numFaces; f++)
         {
-            int matId = (shape.mesh.material_ids.size() > f)
-                ? shape.mesh.material_ids[f]
-                : -1;
-
-                materialToFaces[matId].push_back(f);
+            faceOffsets[f] = offset;
+            offset += shape.mesh.num_face_vertices[f];
         }
 
-        // Build one mesh per material group
+        std::unordered_map<int, std::vector<size_t>> materialToFaces;
+        for (size_t f = 0; f < numFaces; f++)
+        {
+            int matId = (shape.mesh.material_ids.size() > f) ? shape.mesh.material_ids[f] : -1;
+            materialToFaces[matId].push_back(f);
+        }
+
         for (const auto& [matId, faces] : materialToFaces)
         {
             std::vector<Vertex> vertices;
             std::vector<uint32_t> indices;
+            vertices.reserve(faces.size() * 3);
+            indices.reserve(faces.size() * 3);
 
-            // Temporary arrays for normal accumulation
-            std::vector<glm::vec3> normalAccum;
-            std::vector<int> normalCount;
-
-            // First pass: build vertices and accumulate normals
             for (size_t f : faces)
             {
-                size_t fv = shape.mesh.num_face_vertices[f];
-                if (fv != 3)
-                    continue;
-
-                // Compute index offset for this face
-                size_t index_offset = 0;
-                for (size_t i = 0; i < f; i++)
+                if (shape.mesh.num_face_vertices[f] != 3)
                 {
-                    index_offset += shape.mesh.num_face_vertices[i];
+                    continue;
                 }
 
-                // Read triangle vertices
-                glm::vec3 p[3];
-                glm::vec2 uv[3];
+                const size_t indexOffset = faceOffsets[f];
 
+                glm::vec3 p[3];
+                glm::vec2 uv[3] = { glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f) };
                 tinyobj::index_t idx[3];
+
                 for (int v = 0; v < 3; v++)
                 {
-                    idx[v] = shape.mesh.indices[index_offset + v];
+                    idx[v] = shape.mesh.indices[indexOffset + v];
 
                     p[v] = glm::vec3(
                         attrib.vertices[3 * idx[v].vertex_index + 0],
@@ -212,33 +208,36 @@ void Model::ProcessObjMeshes(const tinyobj::attrib_t& attrib,
                     }
                 }
 
-                // Compute face normal
-                glm::vec3 faceNormal = glm::normalize(glm::cross(p[1] - p[0], p[2] - p[0]));
+                glm::vec3 faceNormal = glm::cross(p[1] - p[0], p[2] - p[0]);
+                if (glm::dot(faceNormal, faceNormal) > 1e-12f)
+                {
+                    faceNormal = glm::normalize(faceNormal);
+                }
+                else
+                {
+                    faceNormal = glm::vec3(0.0f, 1.0f, 0.0f);
+                }
 
-                // Add vertices
                 for (int v = 0; v < 3; v++)
                 {
-                    Vertex vert(p[v], glm::vec3(0), uv[v]);
-                    vertices.push_back(vert);
-                    indices.push_back((uint32_t)indices.size());
+                    glm::vec3 normal = faceNormal;
+                    if (idx[v].normal_index >= 0)
+                    {
+                        normal = glm::normalize(glm::vec3(
+                            attrib.normals[3 * idx[v].normal_index + 0],
+                            attrib.normals[3 * idx[v].normal_index + 1],
+                            attrib.normals[3 * idx[v].normal_index + 2]));
+                    }
 
-                    normalAccum.push_back(faceNormal);
-                    normalCount.push_back(1);
+                    vertices.emplace_back(p[v], normal, uv[v]);
+                    indices.push_back((uint32_t)indices.size());
                 }
             }
 
-            // Second pass: average normals
-            for (size_t i = 0; i < vertices.size(); i++)
-            {
-                vertices[i].normal = glm::normalize(normalAccum[i]);
-            }
-
-            // Create mesh
             Mesh* mesh = new Mesh();
             mesh->ComputeTangents(vertices, indices);
             mesh->Create(vertices, indices, _numInstances);
 
-            // Assign material
             if (matId >= 0 && mMaterialInfoMap.count(matId))
             {
                 const auto& mat = mMaterialInfoMap[matId];
