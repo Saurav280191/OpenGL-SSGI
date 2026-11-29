@@ -894,7 +894,9 @@ void LightManager::KeyCallback(int _key, int _action)
 		mPointLightsEnabled = !mPointLightsEnabled;
 
 		for (auto& pointLight : mPointLights)
+		{
 			pointLight->mEnabled = mPointLightsEnabled;
+		}
 	}
 
 	if (_key == GLFW_KEY_9 && _action == GLFW_PRESS)
@@ -902,7 +904,9 @@ void LightManager::KeyCallback(int _key, int _action)
 		mDirectionalLightEnabled = !mDirectionalLightEnabled;
 
 		for (auto& directionalLight : mDirectionalLights)
+		{
 			directionalLight->mEnabled = mDirectionalLightEnabled;
+		}
 	}
 
 	if (_key == GLFW_KEY_0 && _action == GLFW_PRESS)
@@ -910,22 +914,30 @@ void LightManager::KeyCallback(int _key, int _action)
 		mSpotLightsEnabled = !mSpotLightsEnabled;
 
 		for (auto& spotLight : mSpotLights)
+		{
 			spotLight->mEnabled = mSpotLightsEnabled;
+		}
 	}
 
 	if (_key == GLFW_KEY_G && _action == GLFW_PRESS)
-	{
-		mLightGizmosEnabled = !mLightGizmosEnabled;
+		{
+			mLightGizmosEnabled = !mLightGizmosEnabled;
 
-		for (auto& pointLight : mPointLights)
-			pointLight->mShowGui = mLightGizmosEnabled;
+			for (auto& pointLight : mPointLights)
+			{
+				pointLight->mShowGui = mLightGizmosEnabled;
+			}
 
-		for (auto& directionalLight : mDirectionalLights)
-			directionalLight->mShowGui = mLightGizmosEnabled;
+			for (auto& directionalLight : mDirectionalLights)
+			{
+				directionalLight->mShowGui = mLightGizmosEnabled;
+			}
 
-		for (auto& spotLight : mSpotLights)
-			spotLight->mShowGui = mLightGizmosEnabled;
-	}
+			for (auto& spotLight : mSpotLights)
+			{
+				spotLight->mShowGui = mLightGizmosEnabled;
+			}
+		}
 }
 
 void LightManager::Delete()
