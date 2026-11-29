@@ -118,6 +118,10 @@ private:
 	// Variance ping-pong: read last frame's mean/mean2 from one, write this frame's into the other
 	FrameBuffer mVarianceFB[2];
 	int         mVarianceIndex = 0;
+	
+	int		mFramesSinceReset = 0;
+	float	mPresetFade = 0.0f;
+	float	mPresetFadeDuration = 0.35f;
 
 	FrameBuffer mMotionSSGIFB;
 

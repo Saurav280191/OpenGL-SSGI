@@ -231,6 +231,8 @@ void DeferredRenderingScene::Update(float _deltaTime)
 
 	// Update Lights
 	LightManager::GetInstance()->Update(_deltaTime);
+
+	mPresetFade = std::min(1.0f, mPresetFade + _deltaTime / mPresetFadeDuration);
 }
 
 void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
@@ -519,7 +521,8 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	// Variance update: compute running mean, mean2 and variance
 	glViewport(0, 0, mSsgiW, mSsgiH);
 	mVarianceShaderProgram->Enable();
-	mVarianceShaderProgram->SetFloat("u_MeanAlpha", mMeanAlpha);
+	float resetAlpha = 1.0f / float(mFramesSinceReset + 1);
+	mVarianceShaderProgram->SetFloat("u_MeanAlpha", std::max(mMeanAlpha, resetAlpha));
 	mVarianceShaderProgram->SetTextureForUniformSampler("u_RawSSGI", 0, mRawSSGI_FB.GetColorTexture(0));
 	mVarianceShaderProgram->SetTextureForUniformSampler("u_MeanPrev", 1, GetPreviousVarianceFB().GetColorTexture(0));
 	mVarianceShaderProgram->SetTextureForUniformSampler("u_Mean2Prev", 2, GetPreviousVarianceFB().GetColorTexture(1));
@@ -592,7 +595,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 
 		mTemporalShaderProgram->SetFloat("u_DepthDiffThreshold", mDepthDiffThreshold);
 		mTemporalShaderProgram->SetFloat("u_ClampEpsilon", mClampEpsilon);
-		mTemporalShaderProgram->SetFloat("u_Alpha", mSmoothedAlpha);
+		mTemporalShaderProgram->SetFloat("u_Alpha", std::max(mSmoothedAlpha, resetAlpha));
 
 		// Each frame swap which is current and which is history
 		mSSGIHistoryPingPong = !mSSGIHistoryPingPong;
@@ -697,7 +700,9 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 
 	mFinalCompositeShader->Enable();
 	mFinalCompositeShader->SetTextureForUniformSampler("u_DirectLighting", 0, mDirectLightingFB.GetColorTexture(0));
-	mFinalCompositeShader->SetFloat("u_Exposure", mExposure);
+	float t = std::max(mPresetFade, 0.0f);
+	float fade = t * t * (3.0f - 2.0f * t);
+	mFinalCompositeShader->SetFloat("u_Exposure", mExposure* fade);
 	mFinalCompositeShader->SetInt("u_GiEnabled", mGiEnabled ? 1 : 0);
 
 	GLuint tex = 0;
@@ -739,6 +744,8 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mGpuProfiler.End(GpuPass::Composite);
 	glPopDebugGroup();
 #pragma endregion
+
+	mFramesSinceReset++;
 }
 
 void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
@@ -853,9 +860,7 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::BeginGroup();
 	if (ImGui::Button("Seed History (copy current)"))
 	{
-		// User action: seed both history buffers with current frame (implement in C++)
-		mTemporalIndex = 0;
-		// Set a flag or call a function to copy current SSGI into history on next frame
+		ReseedTemporalHistory();
 	}
 	ImGui::SameLine();
 
@@ -1041,6 +1046,8 @@ void DeferredRenderingScene::MouseReleaseCallback()
 
 void DeferredRenderingScene::ReseedTemporalHistory()
 {
+	mFramesSinceReset = 0;
+
 	// Mark temporal as freshly seeded
 	mTemporalIndex = 0;
 
@@ -1170,7 +1177,9 @@ void DeferredRenderingScene::SetSunAngles(float _azimuthDeg, float _elevationDeg
 {
 	mSun->mEulerAngles = glm::vec3(-_elevationDeg, 90.0f - _azimuthDeg, 0.0f);
 	mSun->UpdateDirection();
-}void DeferredRenderingScene::CopyPresetToClipboard()
+}
+
+void DeferredRenderingScene::CopyPresetToClipboard()
 {
 	Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
 	if (!cam)
