@@ -124,7 +124,7 @@ void Mesh::Create(std::vector<Vertex>& _vertices, std::vector<GLuint>& _indices,
 	mVertexArray->UnBind();
 }
 
-void Mesh::Render(const Ref<ShaderProgram>& _shaderProgram, std::vector<glm::mat4> _modelMatrices)
+void Mesh::Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices)
 {
 	if (!mShow)
 		return;

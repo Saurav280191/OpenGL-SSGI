@@ -163,7 +163,7 @@ public:
 	void ComputeTangents(std::vector<Vertex>& _vertices, std::vector<GLuint>& _indices);
 
 	// Passes material info to shader and draw elements. If _modelMatrices.size() > 0 drawInstances will be used
-	void Render(const Ref<ShaderProgram>& _shaderProgram, std::vector<glm::mat4> _modelMatrices = {});
+	void Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices = {});
 
 	void Delete();
 
