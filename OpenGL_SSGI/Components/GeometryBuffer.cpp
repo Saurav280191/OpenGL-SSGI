@@ -11,7 +11,6 @@
 
 GeometryBuffer::GeometryBuffer():
 	mFBO(0),
-	//mTexture_Position(0),
 	mTexture_Normal(0),
 	mTexture_Albedo(0),
 	mTexture_SpecColor(0),
@@ -26,13 +25,36 @@ GeometryBuffer::~GeometryBuffer()
 #ifdef _DEBUG 
 	std::cout << "Destroying G-Buffer" << std::endl;
 #endif 
-	if (mFBO) glDeleteFramebuffers(1, &mFBO);
+	if (mFBO)
+	{
+		glDeleteFramebuffers(1, &mFBO);
+	}
 	
-	if (mTexture_Normal) glDeleteTextures(1, &mTexture_Normal);
-	if (mTexture_Depth) glDeleteTextures(1, &mTexture_Depth);
-	if (mTexture_Albedo) glDeleteTextures(1, &mTexture_Albedo);
-	if (mTexture_SpecColor) glDeleteTextures(1, &mTexture_SpecColor);
-	if (mTexture_Motion) glDeleteTextures(1, &mTexture_Motion);
+	if (mTexture_Normal)
+	{
+		glDeleteTextures(1, &mTexture_Normal);
+	}
+
+	if (mTexture_Depth)
+	{
+		glDeleteTextures(1, &mTexture_Depth);
+	}
+
+	if (mTexture_Albedo)
+	{
+		glDeleteTextures(1, &mTexture_Albedo);
+	}
+
+	if (mTexture_SpecColor)
+	{
+		glDeleteTextures(1, &mTexture_SpecColor);
+	}
+
+	if (mTexture_Motion)
+	{
+		glDeleteTextures(1, &mTexture_Motion);
+	}
+
 
 #ifdef _DEBUG 
 	std::cout << "Destroyed G-Buffer!" << std::endl;
@@ -96,8 +118,7 @@ void GeometryBuffer::Initialize()
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	// Ensure no mipmapping
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);			// Ensure no mipmapping
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT3, GL_TEXTURE_2D, mTexture_Motion, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -129,7 +150,9 @@ void GeometryBuffer::Initialize()
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, mTexture_Depth, 0);
 
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	{
 		std::cout << "G-Buffer failed to initilize correctly!" << std::endl;
+	}
 
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
