@@ -71,6 +71,8 @@ private:
 
 	void SetSunAngles(float _azimuthDeg, float _elevationDeg);
 
+	void CopyPresetToClipboard();
+
 	// Shader to render scene without lighting
 	Ref<ShaderProgram> mUnlitShaderProgram;
 	// Shader to handle point shadow mapping

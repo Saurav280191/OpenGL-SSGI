@@ -965,13 +965,6 @@ void DeferredRenderingScene::RenderSettingsGui()
 			glm::vec3 e = cam->GetEulerAngles();
 			ImGui::Text("Pos   %.3f, %.3f, %.3f", p.x, p.y, p.z);
 			ImGui::Text("Euler %.3f, %.3f, %.3f", e.x, e.y, e.z);
-			if (ImGui::Button("Copy as CameraView"))
-			{
-				char buf[192];
-				snprintf(buf, sizeof(buf), "{ glm::vec3(%.3ff, %.3ff, %.3ff), glm::vec3(%.3ff, %.3ff, %.3ff) }",
-					p.x, p.y, p.z, e.x, e.y, e.z);
-				ImGui::SetClipboardText(buf);
-			}
 		}
 	}
 	
@@ -998,6 +991,11 @@ void DeferredRenderingScene::RenderSettingsGui()
 
 		ImGui::Separator();
 		ImGui::Text("%-18s %6.3f ms", "Total GPU", mGpuProfiler.GetTotalMs());
+	}
+	
+	if (ImGui::Button("Copy Preset Values"))
+	{
+		CopyPresetToClipboard();
 	}
 }
 
@@ -1064,6 +1062,9 @@ void DeferredRenderingScene::ReseedTemporalHistory()
 
 void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 {
+	mFramesSinceReset = 0;
+	mPresetFade = -0.3f;
+
 	mActivePreset = _preset;
 
 	if (_preset == ScenePreset::CORNELL)
@@ -1071,11 +1072,13 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mSceneModel = mCornellModel;
 
 		mSun->mEnabled = false;
+		mSkyColor = glm::vec3(0.55f, 0.52f, 0.48f);
 		mSkyIntensity = 0.0f;
 		mExposure = 1.0f;
 		mSpecularScale = 0.0f;
 		mMaxShadowRadius = 0.035f;
 
+		mGiStrength = 1.0f;
 		mMaxDistance = 3.0f;
 		mMaxSteps = 16;
 		mThickness = 0.15f;
@@ -1105,8 +1108,10 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			mSun->mEnabled = true;
 			mSun->mIntensity = 20.0f;
 			SetSunAngles(97.0f, 74.5f);
+			mSkyColor = glm::vec3(0.55f, 0.52f, 0.48f);
 			mSkyIntensity = 0.2f;
 			mExposure = 1.16f;
+			mGiStrength = 1.0f;
 
 			mLamp->mEnabled = false;
 
@@ -1115,16 +1120,18 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		else
 		{
 			mSun->mEnabled = false;
-			mSkyIntensity = 0.0f;
-			mExposure = 2.0f;
+			mSun->mIntensity = 20.000f;
+			SetSunAngles(97.000f, 74.500f);
+			mSkyColor = glm::vec3(0.350f, 0.450f, 0.650f);
+			mSkyIntensity = 0.015f;
+			mExposure = 1.265f;
+			mGiStrength = 1.000f;
 
 			mLamp->mEnabled = true;
-			mLamp->mPosition = glm::vec3(6.6f, 2.5f, -0.2f);
-			mLamp->mDiffuseColor = glm::vec3(1.0f, 0.97f, 0.85f);
-			mLamp->mRange = 6.3f;
-			mLamp->mIntensity = 0.5f;
-			mLamp->mLightSize = 1.0f;
-			mLamp->mKernelScale = 1.0f;
+			mLamp->mPosition = glm::vec3(-9.494f, 2.521f, -0.876f);
+			mLamp->mDiffuseColor = glm::vec3(1.000f, 0.970f, 0.850f);
+			mLamp->mRange = 10.000f;
+			mLamp->mIntensity = 1.500f;
 
 			ApplyCameraView(mSponzaNightView);
 		}
@@ -1163,4 +1170,49 @@ void DeferredRenderingScene::SetSunAngles(float _azimuthDeg, float _elevationDeg
 {
 	mSun->mEulerAngles = glm::vec3(-_elevationDeg, 90.0f - _azimuthDeg, 0.0f);
 	mSun->UpdateDirection();
+}void DeferredRenderingScene::CopyPresetToClipboard()
+{
+	Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
+	if (!cam)
+	{
+		return;
+	}
+
+	glm::vec3 camPos = cam->GetPosition();
+	glm::vec3 camRot = cam->GetEulerAngles();
+	float sunAzimuth = 90.0f - mSun->mEulerAngles.y;
+	float sunElevation = -mSun->mEulerAngles.x;
+
+	char buf[2048];
+	snprintf(buf, sizeof(buf),
+		"mSun->mEnabled = %s;\n"
+		"mSun->mIntensity = %.3ff;\n"
+		"SetSunAngles(%.3ff, %.3ff);\n"
+		"mSkyColor = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
+		"mSkyIntensity = %.3ff;\n"
+		"mExposure = %.3ff;\n"
+		"mGiStrength = %.3ff;\n"
+		"\n"
+		"mLamp->mEnabled = %s;\n"
+		"mLamp->mPosition = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
+		"mLamp->mDiffuseColor = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
+		"mLamp->mRange = %.3ff;\n"
+		"mLamp->mIntensity = %.3ff;\n"
+		"\n"
+		"// CameraView: { glm::vec3(%.3ff, %.3ff, %.3ff), glm::vec3(%.3ff, %.3ff, %.3ff) }\n",
+		mSun->mEnabled ? "true" : "false",
+		mSun->mIntensity,
+		sunAzimuth, sunElevation,
+		mSkyColor.x, mSkyColor.y, mSkyColor.z,
+		mSkyIntensity,
+		mExposure,
+		mGiStrength,
+		mLamp->mEnabled ? "true" : "false",
+		mLamp->mPosition.x, mLamp->mPosition.y, mLamp->mPosition.z,
+		mLamp->mDiffuseColor.x, mLamp->mDiffuseColor.y, mLamp->mDiffuseColor.z,
+		mLamp->mRange,
+		mLamp->mIntensity,
+		camPos.x, camPos.y, camPos.z, camRot.x, camRot.y, camRot.z);
+
+	ImGui::SetClipboardText(buf);
 }
