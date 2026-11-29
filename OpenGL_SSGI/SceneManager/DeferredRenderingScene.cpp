@@ -979,8 +979,8 @@ void DeferredRenderingScene::RenderSettingsGui()
 		ImGui::Text("Space / LShift  : Up / Down");
 		ImGui::Text("Right Mouse     : Rotate");
 		ImGui::Text("1 / 2 / 3       : Switch scene");
-		ImGui::Text("G				 : Toggle GI");
-		ImGui::Text("F1				 : Show/Hide UI");
+		ImGui::Text("G               : Toggle GI");
+		ImGui::Text("F1              : Show/Hide UI");
 	}
 
 	if (ImGui::CollapsingHeader("GPU Timings", ImGuiTreeNodeFlags_DefaultOpen))
