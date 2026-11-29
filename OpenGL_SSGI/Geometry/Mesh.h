@@ -80,6 +80,8 @@ struct Material
 
 	float shininess = 32.0f;
 	float opacity = 1.0f;
+	
+	glm::vec3 emissiveColor = glm::vec3(0.0f);
 
 #pragma region Ambient Functions
 
@@ -127,6 +129,11 @@ struct Material
 	void SetOpacityMap(Texture* _texture)
 	{
 		opacityMap = _texture;
+	}
+
+	void SetEmissiveColor(glm::vec3 _emissiveColor)
+	{
+		emissiveColor = _emissiveColor;
 	}
 
 	void SetMetallicMap(Texture* _texture)

@@ -63,6 +63,11 @@ private:
 	FrameBuffer& GetCurrentVarianceFB() { return mVarianceFB[mVarianceIndex]; }
 	FrameBuffer& GetPreviousVarianceFB() { return mVarianceFB[1 - mVarianceIndex]; }
 
+	FrameBuffer mHalfDepthFB[2];
+	int mHalfDepthIndex = 0;
+	FrameBuffer& GetCurrentHalfDepthFB() { return mHalfDepthFB[mHalfDepthIndex]; }
+	FrameBuffer& GetPreviousHalfDepthFB() { return mHalfDepthFB[1 - mHalfDepthIndex]; }
+
 	void ReseedTemporalHistory();
 	
 	void ApplyScenePreset(ScenePreset _preset);
@@ -111,7 +116,6 @@ private:
 
 	FrameBuffer mSSGIHistoryFB;
 	FrameBuffer mSSGIHistoryFB_Prev;
-	FrameBuffer mDepthHistoryFB;
 	FrameBuffer mRawSSGI_FB;
 
 	FrameBuffer mATrousBlurFB_A;
@@ -150,6 +154,7 @@ private:
 	float	mMaxDistance;
 	float	mThickness;
 	float	mFalloff;
+	float	mFireflyClamp;
 
 	// Composite
 	float	mExposure;
@@ -157,15 +162,17 @@ private:
 	// Temporal Pass Params
 	float	mAlpha;
 	float	mDepthDiffThreshold;
-	float	mClampEpsilon;
+	float	mClampGamma;
 
 	float	mInitAlpha;
 	float	mInitDepthDiffThreshold;
-	float	mInitClampEpsilon;
+	float	mInitClampGamma;
 
 	float	mSSGIResolutionScale;
 
 	float mCameraCutThreshold;
+	
+	float mOutlierScale = 4.0f;
 
 	// A-Trous Filter Pass Params
 	float	mATrousSigmaL;		// Color Weight
@@ -203,6 +210,8 @@ private:
 	float			mMaxShadowRadius = 0.05f;
 
 	float			mSpecularScale = 1.0f;
+	float			mEmissiveScale = 1.0f;
+	bool			mEmissiveInGI = false;
 
 	std::pair<Ref<Node>, Ref<Model>> mSponzaModel;
 	std::pair<Ref<Node>, Ref<Model>> mCornellModel;

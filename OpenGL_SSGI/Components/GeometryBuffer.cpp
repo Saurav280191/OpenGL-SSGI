@@ -15,7 +15,8 @@ GeometryBuffer::GeometryBuffer():
 	mTexture_Albedo(0),
 	mTexture_SpecColor(0),
 	mTexture_Depth(0),
-	mTexture_Motion(0)
+	mTexture_Motion(0),
+	mTexture_Emissive(0)
 {
 
 }
@@ -55,6 +56,10 @@ GeometryBuffer::~GeometryBuffer()
 		glDeleteTextures(1, &mTexture_Motion);
 	}
 
+	if (mTexture_Emissive)
+	{
+		glDeleteTextures(1, &mTexture_Emissive);
+	}
 
 #ifdef _DEBUG 
 	std::cout << "Destroyed G-Buffer!" << std::endl;
@@ -104,8 +109,7 @@ void GeometryBuffer::Initialize()
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	// Ensure no mipmapping
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);			// Ensure no mipmapping
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, mTexture_SpecColor, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -123,14 +127,30 @@ void GeometryBuffer::Initialize()
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT3, GL_TEXTURE_2D, mTexture_Motion, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
 
+	// Emissive (HDR) — 16-bit
+	glGenTextures(1, &mTexture_Emissive);
+	glBindTexture(GL_TEXTURE_2D, mTexture_Emissive);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT4, GL_TEXTURE_2D, mTexture_Emissive, 0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+
+	
 	// Define the color buffers as output targets from the fragment shader
-	GLuint attachments[4] = { 
+	GLuint attachments[5] = { 
 		GL_COLOR_ATTACHMENT0, 
 		GL_COLOR_ATTACHMENT1,
 		GL_COLOR_ATTACHMENT2, 
-		GL_COLOR_ATTACHMENT3 
+		GL_COLOR_ATTACHMENT3,
+		GL_COLOR_ATTACHMENT4
 	};
-	glDrawBuffers(4, attachments);
+
+	glDrawBuffers(5, attachments);
 
 	// Depth texture
 	glGenTextures(1, &mTexture_Depth);
@@ -180,14 +200,9 @@ void GeometryBuffer::WriteDepth()
 	glBlitFramebuffer(0, 0, width, height,		// Source
 		0, 0, width, height,					// Destination
 		GL_DEPTH_BUFFER_BIT, GL_NEAREST);		// Mask/Filter
-	
+
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
-
-//GLuint GeometryBuffer::GetPositionTexture()
-//{
-//	return mTexture_Position;
-//}
 
 GLuint GeometryBuffer::GetNormalTexture()
 {
@@ -212,6 +227,11 @@ GLuint GeometryBuffer::GetSpecColorTexture()
 GLuint GeometryBuffer::GetMotionTexture()
 {
 	return mTexture_Motion;
+}
+
+GLuint GeometryBuffer::GetEmissiveTexture()
+{
+	return mTexture_Emissive;
 }
 
 GLuint GeometryBuffer::GetFBO()

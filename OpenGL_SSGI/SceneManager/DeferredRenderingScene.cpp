@@ -46,12 +46,13 @@ mStepSize(0.05f),			// Minimum step; real step = max(StepSize, MaxDistance / Max
 mMaxDistance(3.0f),
 mThickness(0.15f),
 mFalloff(0.0f),				// 0 = physically correct, raise only for style
+mFireflyClamp(10.0f),
 // Composite
 mExposure(1.0f),
 // Temporal Pass Params
 mAlpha(0.1f),
-mDepthDiffThreshold(1.0f),
-mClampEpsilon(0.03f),
+mDepthDiffThreshold(0.1f),
+mClampGamma(2.0f),
 // A-Trous Params (SVGF-style meanings, see ATrousFilter.frag)
 mATrousSigmaL(4.0f),		// Luminance tolerance, scaled by sqrt(variance)
 mATrousSigmaN(128.0f),		// Power on dot(n, n')
@@ -78,7 +79,7 @@ mSunViewProj(1.0f)
 
 	mInitAlpha = mAlpha;
 	mInitDepthDiffThreshold = mDepthDiffThreshold;
-	mInitClampEpsilon = mClampEpsilon;
+	mInitClampGamma = mClampGamma;
 }
 
 DeferredRenderingScene::~DeferredRenderingScene()
@@ -175,8 +176,9 @@ void DeferredRenderingScene::Initialize()
 	mSSGIHistoryFB.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
 	mSSGIHistoryFB_Prev.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
 
-	// Depth-only — no colour attachment
-	mDepthHistoryFB.Initialize(mSsgiW, mSsgiH, {}, GL_DEPTH_COMPONENT32F);
+	// Half-res depth, current + previous frame (format must match G-buffer depth for the blit)
+	mHalfDepthFB[0].Initialize(mSsgiW, mSsgiH, {}, GL_DEPTH_COMPONENT24);
+	mHalfDepthFB[1].Initialize(mSsgiW, mSsgiH, {}, GL_DEPTH_COMPONENT24);
 
 	mATrousBlurFB_A.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
 	mATrousBlurFB_B.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
@@ -356,12 +358,13 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mGBuffer.Bind();
 
 	// Clear all G-buffer attachments explicitly
-	const float zero3[3] = { 0.0f, 0.0f, 0.0f };
-	glClearBufferfv(GL_COLOR, 0, zero3);	// Clear gPosition	
-	glClearBufferfv(GL_COLOR, 1, zero3);	// Clear gNormal	
-	glClearBufferfv(GL_COLOR, 2, zero3);	// Clear gAlbedo
-	glClearBufferfv(GL_COLOR, 3, zero3);	// Clear gMR_AO	
-	glClear(GL_DEPTH_BUFFER_BIT);			// Clear depth
+	const float zero4[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	glClearBufferfv(GL_COLOR, 0, zero4);	// Normal
+	glClearBufferfv(GL_COLOR, 1, zero4);	// Albedo
+	glClearBufferfv(GL_COLOR, 2, zero4);	// MR / AO
+	glClearBufferfv(GL_COLOR, 3, zero4);	// Motion
+	glClearBufferfv(GL_COLOR, 4, zero4);	// Emissive
+	glClear(GL_DEPTH_BUFFER_BIT);
 
 	glViewport(0, 0, w, h);
 	glDisable(GL_BLEND);
@@ -421,9 +424,13 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mScreenSpaceRenderPassShaderProgram->SetVec3("u_SkyColor", mSkyColor);
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SkyIntensity", mSkyIntensity);
 	
-	// Shadow Radius And Specular Scale
+	// Shadow Radius 
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_MaxShadowRadius", mMaxShadowRadius);
+	
+	// Specular & Emissive Scale
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SpecularScale", mSpecularScale);
+	mScreenSpaceRenderPassShaderProgram->SetFloat("u_EmissiveScale", mEmissiveScale);
+	mScreenSpaceRenderPassShaderProgram->SetBool("u_EmissiveInGI", mEmissiveInGI);
 
 	// Bind G-buffer textures
 	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureNormal", 0, mGBuffer.GetNormalTexture());
@@ -453,6 +460,9 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunShadowBias", mSunShadowBias);
 	mScreenSpaceRenderPassShaderProgram->SetFloat("u_SunNormalOffset", mSunNormalOffset);
 	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_SunShadowMap", 5, mSunShadowMap.GetShadowTextureId());
+
+	// Pass EmissiveColor To Shader
+	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureEmissive", 6, mGBuffer.GetEmissiveTexture());
 
 	// Render fullscreen quad
 	mScreenQuadNode->Render(mScreenSpaceRenderPassShaderProgram);
@@ -499,12 +509,12 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mSSGIShaderProgram->SetFloat("u_MaxDistance", mMaxDistance);
 	mSSGIShaderProgram->SetFloat("u_Thickness", mThickness);
 	mSSGIShaderProgram->SetFloat("u_Falloff", mFalloff);
+	mSSGIShaderProgram->SetFloat("u_FireflyClamp", mFireflyClamp);
 
 	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureNormal", 0, mGBuffer.GetNormalTexture());						// Normal
 	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureAlbedo", 1, mGBuffer.GetAlbedoTexture());						// Albedo
 	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureDepth", 2, mGBuffer.GetDepthTexture());						// Depth
 	mSSGIShaderProgram->SetTextureForUniformSampler("u_TextureDirectLighting", 3, mDirectLightingFB.GetColorTexture(0));	// Direct lighting render texture
-
 	mSSGIShaderProgram->SetTextureForUniformSampler("u_BlueNoiseTex", 4, mBlueNoiseTex.GetId());							// Blue Noise
 
 	// Render fullscreen quad to produce raw SSGI
@@ -536,6 +546,12 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 
 	mGpuProfiler.End(GpuPass::Variance);
 #pragma endregion
+
+	mHalfDepthIndex = 1 - mHalfDepthIndex;
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, mGBuffer.GetFBO());
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GetCurrentHalfDepthFB().GetFBO());
+	glBlitFramebuffer(0, 0, w, h, 0, 0, mSsgiW, mSsgiH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 #pragma region Temporal Accumulation
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Temporal Accumulation");
@@ -575,8 +591,8 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 			float motionMetric = std::max(trans, rotScale * rot);
 
 			// Map motionMetric to alpha (smoothstep / lerp)
-			float minAlpha = 0.1f;
-			float maxAlpha = 0.5f;
+			float minAlpha = mAlpha;
+			float maxAlpha = std::max(0.5f, mAlpha);
 			float low = 0.01f;
 			float high = 0.5f;
 			float t = glm::clamp((motionMetric - low) / (high - low), 0.0f, 1.0f);
@@ -598,18 +614,18 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		}
 
 		mTemporalShaderProgram->SetFloat("u_DepthDiffThreshold", mDepthDiffThreshold);
-		mTemporalShaderProgram->SetFloat("u_ClampEpsilon", mClampEpsilon);
+		mTemporalShaderProgram->SetFloat("u_ClampGamma", mClampGamma);
 		mTemporalShaderProgram->SetFloat("u_Alpha", std::max(mSmoothedAlpha, resetAlpha));
+		mTemporalShaderProgram->SetFloat("u_OutlierScale", mOutlierScale);
 
 		// Each frame swap which is current and which is history
 		mSSGIHistoryPingPong = !mSSGIHistoryPingPong;
 
 		mTemporalShaderProgram->SetTextureForUniformSampler("u_CurrentSSGI", 0, mRawSSGI_FB.GetColorTexture(0));
 		mTemporalShaderProgram->SetTextureForUniformSampler("u_HistorySSGI", 1, GetPreviousHistoryFB().GetColorTexture(0));
-		mTemporalShaderProgram->SetTextureForUniformSampler("u_Depth", 2, mGBuffer.GetDepthTexture());
-		mTemporalShaderProgram->SetTextureForUniformSampler("u_HistoryDepth", 3, mDepthHistoryFB.GetDepthTexture());
-		mTemporalShaderProgram->SetTextureForUniformSampler("u_MotionVec", 4, mMotionSSGIFB.GetColorTexture(0));
-		mTemporalShaderProgram->SetTextureForUniformSampler("u_Variance", 5, GetCurrentVarianceFB().GetColorTexture(2));
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_Depth", 2, GetCurrentHalfDepthFB().GetDepthTexture());
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_HistoryDepth", 3, GetPreviousHalfDepthFB().GetDepthTexture());
+		mTemporalShaderProgram->SetTextureForUniformSampler("u_Normal", 4, mGBuffer.GetNormalTexture());
 
 		// Matrices
 		mTemporalShaderProgram->SetMat4("u_InvViewProjMatrix", currInvViewProj);
@@ -687,12 +703,6 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mPrevInvViewProjMatrix = currInvViewProj;
 	mTemporalIndex++;
 
-	// History depth for next frame's disocclusion test
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, mGBuffer.GetFBO());
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mDepthHistoryFB.GetFBO());
-	glBlitFramebuffer(0, 0, w, h, 0, 0, mSsgiW, mSsgiH, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
 #pragma region Composition Pass 
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Composite Pass");
 	mGpuProfiler.Begin(GpuPass::Composite);
@@ -708,6 +718,9 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	float fade = t * t * (3.0f - 2.0f * t);
 	mFinalCompositeShader->SetFloat("u_Exposure", mExposure* fade);
 	mFinalCompositeShader->SetInt("u_GiEnabled", mGiEnabled ? 1 : 0);
+	mFinalCompositeShader->SetBool("u_EmissiveInGI", mEmissiveInGI);
+	mFinalCompositeShader->SetTextureForUniformSampler("u_Emissive", 2, mGBuffer.GetEmissiveTexture());
+	mFinalCompositeShader->SetFloat("u_EmissiveScale", mEmissiveScale);
 
 	GLuint tex = 0;
 
@@ -779,6 +792,11 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	{
 		ImGui::SetTooltip("Overall intensity of the indirect lighting.");
 	}
+	ImGui::Checkbox("Emissive Lights GI", &mEmissiveInGI);
+	if (ImGui::IsItemHovered())
+	{
+		ImGui::SetTooltip("On: emissive surfaces light the scene through SSGI.\nOff: they only glow on screen.");
+	}
 	ImGui::PopID();
 
 	ImGui::Separator();
@@ -812,6 +830,7 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 		ImGui::DragFloat("Max Distance", &mMaxDistance, 0.05f, 0.1f, 20.0f, "%.2f");
 		ImGui::DragFloat("Thickness", &mThickness, 0.005f, 0.0f, 1.0f, "%.3f");
 		ImGui::DragFloat("Falloff", &mFalloff, 0.01f, 0.0f, 2.0f);
+		ImGui::DragFloat("Firefly Clamp", &mFireflyClamp, 0.5f, 1.0f, 100.0f, "%.1f");
 		ImGui::PopItemWidth();
 	}
 
@@ -847,14 +866,15 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	{
 		mAlpha = mInitAlpha;
 		mDepthDiffThreshold = mInitDepthDiffThreshold;
-		mClampEpsilon = mInitClampEpsilon;
+		mClampGamma = mInitClampGamma;
 	}
 	ImGui::Spacing();
 	ImGui::PushItemWidth(200);
 	// Edit the base alpha (mSmoothedAlpha is recalculated every frame, so editing it did nothing)
 	ImGui::DragFloat("Alpha", &mAlpha, 0.005f, 0.0f, 1.0f, "%.3f");
-	ImGui::DragFloat("Depth Diff Threshold", &mDepthDiffThreshold, 0.01f, 0.01f, 2.0f);
-	ImGui::DragFloat("Clamp Epsilon", &mClampEpsilon, 0.005f, 0.0f, 0.5f);
+	ImGui::DragFloat("Depth Diff Threshold", &mDepthDiffThreshold, 0.005f, 0.01f, 0.5f, "%.3f");
+	ImGui::DragFloat("Clamp Gamma", &mClampGamma, 0.05f, 0.5f, 5.0f, "%.2f");
+	ImGui::DragFloat("Outlier Scale", &mOutlierScale, 0.1f, 0.5f, 100.0f, "%.1f");
 	ImGui::PopItemWidth();
 	ImGui::EndGroup();
 
@@ -930,6 +950,7 @@ void DeferredRenderingScene::RenderSettingsGui()
 	ImGui::SliderFloat("Sky Intensity", &mSkyIntensity, 0.0f, 1.0f);
 	ImGui::SliderFloat("Exposure", &mExposure, 0.1f, 4.0f);
 	ImGui::SliderFloat("Specular Scale", &mSpecularScale, 0.0f, 1.0f);
+	ImGui::SliderFloat("Emissive Scale", &mEmissiveScale, 0.0f, 3.0f);
 	ImGui::SliderFloat("Shadow Softness", &mMaxShadowRadius, 0.0f, 0.15f, "%.3f");
 	if (ImGui::IsItemHovered())
 	{
@@ -1109,6 +1130,13 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mThickness = 0.15f;
 
 		mLamp->mEnabled = true;
+		mFireflyClamp = 10.0f;
+		mOutlierScale = 10.0f;
+		mNumRays = 4;
+		mAlpha = 0.1f;
+		mATrousNumPasses = 3;
+		mEmissiveScale = 1.0f;
+
 		mLamp->mPosition = glm::vec3(0.0f, 1.828f, 0.0f);
 		mLamp->mDiffuseColor = glm::vec3(252.0f / 255.0f, 249.0f / 255.0f, 217.0f / 255.0f);
 		mLamp->mRange = 10.0f;
@@ -1128,8 +1156,16 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mMaxSteps = 16;
 		mThickness = 0.3f;
 
+		mNumRays = 4;
+		mAlpha = 0.1f;
+		mATrousNumPasses = 3;
+		mEmissiveScale = 1.0f;
+
 		if (_preset == ScenePreset::SPONZA_DAY)
 		{
+			mFireflyClamp = 5.0f;
+			mOutlierScale = 4.0f;
+
 			mSun->mEnabled = true;
 			mSun->mIntensity = 20.0f;
 			SetSunAngles(97.0f, 74.5f);
@@ -1144,6 +1180,9 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		}
 		else
 		{
+			mFireflyClamp = 10.0f;
+			mOutlierScale = 10.0f;
+
 			mSun->mEnabled = false;
 			mSun->mIntensity = 20.000f;
 			SetSunAngles(97.000f, 74.500f);

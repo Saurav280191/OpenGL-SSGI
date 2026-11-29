@@ -10,9 +10,14 @@
 uniform sampler2D u_DirectLighting;
 uniform sampler2D u_IndirectGI;
 
-uniform int   u_GiEnabled;
-uniform float u_Exposure;   // 1.0 = no change
-uniform int   u_DebugView;  // 1 = show only the u_IndirectGI texture (debug views)
+uniform int         u_GiEnabled;
+uniform float       u_Exposure;   // 1.0 = no change
+uniform int         u_DebugView;  // 1 = show only the u_IndirectGI texture (debug views)
+
+uniform sampler2D   u_Emissive;
+uniform float       u_EmissiveScale;
+
+uniform int u_EmissiveInGI;
 
 in vec2 v_TexCoord;
 
@@ -47,7 +52,9 @@ void main()
         indirect = vec3(0.0);
     }
 
-    vec3 color = texture(u_DirectLighting, v_TexCoord).rgb + indirect;
+    vec3 emissive = texture(u_Emissive, v_TexCoord).rgb * u_EmissiveScale;
+    vec3 color = texture(u_DirectLighting, v_TexCoord).rgb + indirect
+           + (u_EmissiveInGI == 1 ? vec3(0.0) : emissive);
 
     // Exposure (linear)
     color *= u_Exposure;

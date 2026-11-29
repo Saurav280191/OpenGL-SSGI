@@ -25,6 +25,8 @@ struct Material
 
     float shininess;
     float opacity;
+
+    vec3 emissiveColor;
 };
 
 uniform Material u_Material;
@@ -46,6 +48,7 @@ in VS_OUT {
 layout(location = 0) out vec3 gNormal;
 layout(location = 1) out vec3 gAlbedo;
 layout(location = 2) out vec3 gMR_AO;
+layout(location = 4) out vec4 gEmissive;
 
 void main()
 {
@@ -57,6 +60,9 @@ void main()
             discard;
         }
     }
+
+    // Emissive Color
+    gEmissive = vec4(u_Material.emissiveColor, 1.0);
 
     // Base normal (geometry): plain vertex normal (always valid), not TBN[2]
     vec3 normalWS = normalize(fs_in.Normal);

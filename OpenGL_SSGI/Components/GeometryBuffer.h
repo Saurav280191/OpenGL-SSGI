@@ -21,12 +21,12 @@ public:
 
 	void WriteDepth();
 
-	//GLuint GetPositionTexture();
 	GLuint GetNormalTexture();
 	GLuint GetAlbedoTexture();
 	GLuint GetDepthTexture();
 	GLuint GetSpecColorTexture();
 	GLuint GetMotionTexture();
+	GLuint GetEmissiveTexture();
 
 	GLuint GetFBO();
 private:
@@ -38,4 +38,5 @@ private:
 	GLuint mTexture_Depth;
 	GLuint mTexture_SpecColor;
 	GLuint mTexture_Motion;
+	GLuint mTexture_Emissive;
 };

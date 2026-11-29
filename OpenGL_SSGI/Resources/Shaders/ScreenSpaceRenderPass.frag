@@ -15,6 +15,7 @@ uniform sampler2D u_TextureNormal;
 uniform sampler2D u_TextureAlbedo;
 uniform sampler2D u_TextureDepth;
 uniform sampler2D u_TextureMR_AO;
+uniform sampler2D u_TextureEmissive;
 
 // Point lights
 const int MAX_POINT_LIGHTS = 16;
@@ -69,6 +70,9 @@ uniform float u_SkyIntensity;
 uniform float u_SpecularScale;
 uniform vec3  u_ViewPos;
 uniform mat4  u_InvViewProjMatrix;
+
+uniform int u_EmissiveInGI;
+uniform float u_EmissiveScale;
 
 out vec4 FragColor;
 
@@ -259,6 +263,11 @@ void main()
     for (int i = 0; i < u_NumPointLights; i++)
     {
         PointLight light = u_PointLights[i];
+        
+        if (light.intensity <= 0.0)
+        {
+            continue;
+        }
 
         vec3  L    = normalize(light.position - worldPos);
         float dist = length(light.position - worldPos);
@@ -304,5 +313,6 @@ void main()
 
     float skyFactor  = 0.5 + 0.5 * N.y;        // 1 facing up, 0 facing down
     vec3 ambient = albedo * ao * u_SkyColor * skyFactor * u_SkyIntensity;
-    FragColor = vec4(ambient + Lo, 1.0);
+    vec3 emissive = texture(u_TextureEmissive, v_TexCoord).rgb * u_EmissiveScale;
+    FragColor = vec4(ambient + Lo + (u_EmissiveInGI == 1 ? emissive : vec3(0.0)), 1.0);
 }

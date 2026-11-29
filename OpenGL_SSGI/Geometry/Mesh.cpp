@@ -143,6 +143,9 @@ void Mesh::Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<gl
 	// Pass Transparency to shader
 	_shaderProgram->SetFloat("u_Material.opacity", mMaterial.opacity);
 
+	// Pass emissiveColor to shader
+	_shaderProgram->SetVec3("u_Material.emissiveColor", mMaterial.emissiveColor);
+
 	// Bind textures
 	{
 		// Diffuse Texture (For terrain there are multiple diffuse texture and are passed from terrain class)

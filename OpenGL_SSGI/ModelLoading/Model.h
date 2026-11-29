@@ -18,7 +18,7 @@ struct MaterialInfo
 	glm::vec3 ambientColor = glm::vec3(0.0f);		// Ka
 	glm::vec3 diffuseColor = glm::vec3(0.0f);		// Kd
 	glm::vec3 specularColor = glm::vec3(0.0f);		// Ks
-	glm::vec3 emmisiveColor = glm::vec3(0.0f);		// Ke(Can be used later)
+	glm::vec3 emissiveColor = glm::vec3(0.0f);		// Ke
 
 	float shininess = 0.0f;							// Ns(Can be used later)
 	float opacity = 1.0f;							// 1 == opaque; 0 == fully transparent

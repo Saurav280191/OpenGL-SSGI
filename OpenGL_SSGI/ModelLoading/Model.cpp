@@ -103,7 +103,7 @@ void Model::ProcessObjMaterials(const std::vector<tinyobj::material_t>& _tinyObj
             materialInfo.ambientColor = { tinyObjMaterial.ambient[0], tinyObjMaterial.ambient[1], tinyObjMaterial.ambient[2] };
             materialInfo.diffuseColor = { tinyObjMaterial.diffuse[0], tinyObjMaterial.diffuse[1], tinyObjMaterial.diffuse[2] };
             materialInfo.specularColor = { tinyObjMaterial.specular[0], tinyObjMaterial.specular[1], tinyObjMaterial.specular[2] };
-            //materialInfo.emmisiveColor = { material.emission[0], material.emission[1], material.emission[2] };
+            materialInfo.emissiveColor = { tinyObjMaterial.emission[0], tinyObjMaterial.emission[1], tinyObjMaterial.emission[2] };
         }
 
         materialInfo.shininess = tinyObjMaterial.shininess;
@@ -250,6 +250,7 @@ void Model::ProcessObjMeshes(const tinyobj::attrib_t& attrib,
                 m->SetMetallicRoughnessMap(mat.metallicRoughnessMap);
                 m->SetOpacity(mat.opacity);
                 m->SetOpacityMap(mat.opacityMap);
+                m->SetEmissiveColor(mat.emissiveColor);
             }
 
             mMeshes.push_back(mesh);
@@ -453,7 +454,7 @@ void Model::ProcessGLTFMaterials(const tinygltf::Model& _model)
         info.normalMap = LoadTextureFromIndex(_model, mat.normalTexture.index);
 
         // Emissive map
-        info.emmisiveColor = glm::vec3(mat.emissiveFactor[0], mat.emissiveFactor[1], mat.emissiveFactor[2]);
+        info.emissiveColor = glm::vec3(mat.emissiveFactor[0], mat.emissiveFactor[1], mat.emissiveFactor[2]);
 
         mMaterialInfoMap.insert({ materialIndex++, info });
     }

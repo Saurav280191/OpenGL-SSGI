@@ -30,9 +30,7 @@ uniform float u_StepSize;       // Minimum step length (world units)
 uniform float u_MaxDistance;    // Ray length (world units)
 uniform float u_Thickness;      // Assumed surface thickness behind the depth buffer
 uniform float u_Falloff;        // Optional artistic distance falloff (0 = none)
-
-// Clamp very bright radiance samples (fireflies). Luminance-based so colour is kept.
-const float FIREFLY_CLAMP = 10.0;
+uniform float u_FireflyClamp;
 
 layout(location = 0) out vec3 FragColor;
 
@@ -131,9 +129,9 @@ vec3 TraceRay(vec3 originWS, vec3 dirWS, float jitter)
 
             // Firefly clamp on luminance (keeps hue)
             float lum = Luminance(Li);
-            if (lum > FIREFLY_CLAMP)
+            if (lum > u_FireflyClamp)
             {
-                Li *= FIREFLY_CLAMP / lum;
+                Li *= u_FireflyClamp / lum;
             }
 
             // First hit wins: this surface blocks everything behind it
