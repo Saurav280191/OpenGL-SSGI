@@ -265,6 +265,7 @@ echo Done.</Command>
     <None Include="Resources\Shaders\ScreenSpaceRenderPass.frag" />
     <None Include="Resources\Shaders\SSGI_Pass.frag" />
     <None Include="Resources\Shaders\TemporalShader.frag" />
+    <None Include="Resources\Shaders\Tonemap.frag" />
     <None Include="Resources\Shaders\Unlit.frag" />
     <None Include="Resources\Shaders\Unlit.vert" />
     <None Include="Resources\Shaders\VarianceUpdate.frag" />

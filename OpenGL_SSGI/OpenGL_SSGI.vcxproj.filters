@@ -314,5 +314,8 @@
     <None Include="Resources\Shaders\DirShadowDepth.vert">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Resources\Shaders\Tonemap.frag">
+      <Filter>Shaders</Filter>
+    </None>
   </ItemGroup>
 </Project>

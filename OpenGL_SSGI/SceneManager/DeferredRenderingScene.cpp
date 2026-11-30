@@ -123,6 +123,7 @@ DeferredRenderingScene::~DeferredRenderingScene()
 	mSceneModel = {};
 
 	mScreenQuadNode = nullptr;
+	mEmissiveSphere = nullptr;
 
 	mGpuProfiler.Shutdown();
 
@@ -137,7 +138,8 @@ DeferredRenderingScene::~DeferredRenderingScene()
 	mVarianceShaderProgram = nullptr;
 	mDownsampleMotionShaderProgram = nullptr;
 	mDirShadowShaderProgram = nullptr;
-
+	mTonemapShaderProgram = nullptr;
+	
 	LightManager::GetInstance()->RemoveAllLights();
 }
 
@@ -179,6 +181,9 @@ void DeferredRenderingScene::Initialize()
 	mDirShadowShaderProgram = ShaderLoader::CreateProgram("DirShadowDepth",
 		"Resources/Shaders/DirShadowDepth.vert", "Resources/Shaders/DirShadowDepth.frag");
 
+	mTonemapShaderProgram = ShaderLoader::CreateProgram("Tonemap",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/Tonemap.frag");
+
 	mSunShadowMap.Initialize(4096);
 
 	// Load blue noise texture for SSGI shader
@@ -190,11 +195,14 @@ void DeferredRenderingScene::Initialize()
 	GLsizei w = Application::GetInstance()->GetWindowWidth();
 	GLsizei h = Application::GetInstance()->GetWindowHeight();
 
-	mSsgiW = int(w * mSSGIResolutionScale);
-	mSsgiH = int(h * mSSGIResolutionScale);
-
 	FBAttachmentDesc hdrColor = { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
 	mDirectLightingFB.Initialize(w, h, { hdrColor }, GL_DEPTH_COMPONENT32F);
+
+	// Create HDR framebuffer
+	mHdrFB.Initialize(w, h, { hdrColor }, 0);
+
+	mSsgiW = int(w * mSSGIResolutionScale);
+	mSsgiH = int(h * mSSGIResolutionScale);
 
 	FBAttachmentDesc ssgiColor = { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
 	mRawSSGI_FB.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
@@ -206,8 +214,10 @@ void DeferredRenderingScene::Initialize()
 	mHalfDepthFB[0].Initialize(mSsgiW, mSsgiH, {}, GL_DEPTH_COMPONENT24);
 	mHalfDepthFB[1].Initialize(mSsgiW, mSsgiH, {}, GL_DEPTH_COMPONENT24);
 
+	// Create framebuffer for A-Trous Filter
 	mATrousBlurFB_A.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
 	mATrousBlurFB_B.Initialize(mSsgiW, mSsgiH, { ssgiColor }, 0);
+
 
 	// Variance FBO
 	FBAttachmentDesc meanDesc = { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
@@ -771,7 +781,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Composite Pass");
 	mGpuProfiler.Begin(GpuPass::Composite);
 
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, mHdrFB.GetFBO());
 	glViewport(0, 0, w, h);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
@@ -780,7 +790,6 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mFinalCompositeShader->SetTextureForUniformSampler("u_DirectLighting", 0, mDirectLightingFB.GetColorTexture(0));
 	float t = std::max(mPresetFade, 0.0f);
 	float fade = t * t * (3.0f - 2.0f * t);
-	mFinalCompositeShader->SetFloat("u_Exposure", mExposure * fade);
 	mFinalCompositeShader->SetInt("u_GiEnabled", mGiEnabled ? 1 : 0);
 	mFinalCompositeShader->SetBool("u_EmissiveInGI", mEmissiveInGI);
 	mFinalCompositeShader->SetTextureForUniformSampler("u_Emissive", 2, mGBuffer.GetEmissiveTexture());
@@ -819,10 +828,28 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 
 	// Debug views show ONLY the debug texture (no direct light mixed in)
 	mFinalCompositeShader->SetInt("u_DebugView", mDebugView == DebugView::NONE ? 0 : 1);
-
+	
 	mScreenQuadNode->Render(mFinalCompositeShader);
 
 	mGpuProfiler.End(GpuPass::Composite);
+	glPopDebugGroup();
+#pragma endregion
+
+#pragma region Tonemap Pass
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Tonemap Pass");
+	mGpuProfiler.Begin(GpuPass::Tonemap);
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glViewport(0, 0, w, h);
+
+	mTonemapShaderProgram->Enable();
+	mTonemapShaderProgram->SetTextureForUniformSampler("u_HdrColor", 0, mHdrFB.GetColorTexture(0));
+	mTonemapShaderProgram->SetFloat("u_Exposure", mExposure * fade);
+	mTonemapShaderProgram->SetInt("u_BloomEnabled", 0);
+	mTonemapShaderProgram->SetInt("u_DebugActive", mDebugView != DebugView::NONE ? 1 : 0);
+	mScreenQuadNode->Render(mTonemapShaderProgram);
+
+	mGpuProfiler.End(GpuPass::Tonemap);
 	glPopDebugGroup();
 #pragma endregion
 
@@ -991,7 +1018,7 @@ void DeferredRenderingScene::RenderSettingsGui()
 {
 	ImGui::Separator();
 
-	ImGui::TextUnformatted("Scene (1 / 2 / 3 / 4)");
+	ImGui::TextUnformatted("Scene (1 / 2 / 3 / 4 / 5)");
 	
 	if (ImGui::RadioButton("Cornell Box", mActivePreset == ScenePreset::CORNELL))
 	{
@@ -1033,7 +1060,7 @@ void DeferredRenderingScene::RenderSettingsGui()
 	ImGui::SliderFloat("Sky Intensity", &mSkyIntensity, 0.0f, 1.0f);
 	ImGui::SliderFloat("Exposure", &mExposure, 0.1f, 4.0f);
 	ImGui::SliderFloat("Specular Scale", &mSpecularScale, 0.0f, 1.0f);
-	ImGui::SliderFloat("Emissive Scale", &mEmissiveScale, 0.0f, 3.0f);
+	ImGui::SliderFloat("Emissive Scale", &mEmissiveScale, 0.0f, 10.0f);
 	ImGui::SliderFloat("Shadow Softness", &mMaxShadowRadius, 0.0f, 0.15f, "%.3f");
 	if (ImGui::IsItemHovered())
 	{
@@ -1250,6 +1277,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mSceneModel = mBreakfastRoomModel;
 		
 		mShowEmissiveSpheres = false;
+		mEmissiveInGI = false;
 		mSphereLight = nullptr;
 
 		mSpecularScale = 1.0f;
@@ -1262,7 +1290,6 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mATrousNumPasses = 3;
 		mEmissiveScale = 1.0f;
 		mOutlierScale = 10.0f;
-
 		sun->mEnabled = !night;
 		sun->mIntensity = 3.100f;
 		sun->mDiffuseColor = glm::vec3(1.0f, 0.8f, 0.55f);
@@ -1372,9 +1399,9 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			const auto& lamps = EnsurePointLightCount(2);
 
 			lamps[0]->mEnabled = true;
-			lamps[0]->mPosition = glm::vec3(-8.000f, 1.500f, 3.800f);
-			lamps[0]->mDiffuseColor = glm::vec3(0.000f, 1.000f, 1.000f);
-			lamps[0]->mRange = 2.400f;
+			lamps[0]->mPosition = glm::vec3(-8.994f, 2.521f, -0.876f);
+			lamps[0]->mDiffuseColor = glm::vec3(1.000f, 0.970f, 0.850f);
+			lamps[0]->mRange = 10.000f;
 			lamps[0]->mIntensity = 1.500f;
 			lamps[0]->mLightSize = 1.000f;
 			lamps[0]->mKernelScale = 1.000f;
@@ -1382,9 +1409,9 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			lamps[0]->mShadowStrength = 1.000f;
 
 			lamps[1]->mEnabled = true;
-			lamps[1]->mPosition = glm::vec3(-8.994f, 2.521f, -0.876f);
-			lamps[1]->mDiffuseColor = glm::vec3(1.000f, 0.970f, 0.850f);
-			lamps[1]->mRange = 10.000f;
+			lamps[1]->mPosition = glm::vec3(-8.000f, 1.500f, 3.800f);
+			lamps[1]->mDiffuseColor = glm::vec3(0.000f, 1.000f, 1.000f);
+			lamps[1]->mRange = 4.500f;
 			lamps[1]->mIntensity = 1.500f;
 			lamps[1]->mLightSize = 1.000f;
 			lamps[1]->mKernelScale = 1.000f;
@@ -1393,7 +1420,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 
 			mSphereBasePos = glm::vec3(0.0f, 1.5f, 3.8f);
 			mSphereTime = 0.0f;
-			mSphereLight = lamps[0];
+			mSphereLight = lamps[1];
 		}
 
 		ApplyCameraView(mSponzaView);

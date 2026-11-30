@@ -106,6 +106,8 @@ private:
 	Ref<ShaderProgram> mVarianceShaderProgram;
 	// Shader for motion vector
 	Ref<ShaderProgram> mDownsampleMotionShaderProgram;
+	// Shader for Tone mapping the output
+	Ref<ShaderProgram> mTonemapShaderProgram;
 
 	Ref<Node> mScreenQuadNode;
 	Ref<Node> mEmissiveSphere;
@@ -133,6 +135,8 @@ private:
 
 	FrameBuffer mATrousBlurFB_A;
 	FrameBuffer mATrousBlurFB_B;
+
+	FrameBuffer mHdrFB;
 
 	// Variance ping-pong: read last frame's mean/mean2 from one, write this frame's into the other
 	FrameBuffer mVarianceFB[2];
