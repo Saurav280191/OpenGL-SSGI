@@ -12,6 +12,34 @@
 
 #define NUM_INSTANCES 30
 
+static std::string LampPresetText(size_t _index, const Ref<PointLight>& _lamp)
+{
+	std::string name = "lamps[" + std::to_string(_index) + "]";
+	const char* n = name.c_str();
+
+	char buf[1024];
+	snprintf(buf, sizeof(buf),
+		"%s->mEnabled = %s;\n"
+		"%s->mPosition = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
+		"%s->mDiffuseColor = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
+		"%s->mRange = %.3ff;\n"
+		"%s->mIntensity = %.3ff;\n"
+		"%s->mLightSize = %.3ff;\n"
+		"%s->mKernelScale = %.3ff;\n"
+		"%s->mCastShadow = %s;\n"
+		"%s->mShadowStrength = %.3ff;\n\n",
+		n, _lamp->mEnabled ? "true" : "false",
+		n, _lamp->mPosition.x, _lamp->mPosition.y, _lamp->mPosition.z,
+		n, _lamp->mDiffuseColor.x, _lamp->mDiffuseColor.y, _lamp->mDiffuseColor.z,
+		n, _lamp->mRange,
+		n, _lamp->mIntensity,
+		n, _lamp->mLightSize,
+		n, _lamp->mKernelScale,
+		n, _lamp->mCastShadow ? "true" : "false",
+		n, _lamp->mShadowStrength);
+	return buf;
+}
+
 DeferredRenderingScene::DeferredRenderingScene(std::string _name, int _index) : Scene(_name, _index),
 mPrevCameraForward(0.0f),
 mPrevCameraPos(0.0f),
@@ -67,7 +95,9 @@ mSunShadowBias(0.002f),
 mSunNormalOffset(0.03f),
 mSunOrthoSize(22.0f),
 mSunTarget(0.0f, 6.0f, 0.0f),
-mSunViewProj(1.0f)
+mSunViewProj(1.0f),
+mPathStart({0.0f, 0.0f, 0.0f}),
+mPathEnd({0.0f, 0.0f, 0.0f})
 {
 	Application::GetInstance()->EnableDeferredRendering();
 
@@ -109,10 +139,6 @@ DeferredRenderingScene::~DeferredRenderingScene()
 	mDirShadowShaderProgram = nullptr;
 
 	LightManager::GetInstance()->RemoveAllLights();
-
-#ifdef _DEBUG
-	std::cout << "Deleted GPU Particles Scene" << std::endl;
-#endif
 }
 
 void DeferredRenderingScene::Initialize()
@@ -198,25 +224,29 @@ void DeferredRenderingScene::Initialize()
 
 	mScreenQuadNode = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::FULLSCREENQUAD, "ScreenSpaceQuad");
 
+	// Load scene models
+	mCornellModel = Factory::GetInstance()->InstantiateObjModel(
+		"Resources/Models/CornellBox-Original.obj", "Resources/Models/", "CornellBox-Original");
+
 	mSponzaModel = Factory::GetInstance()->InstantiateObjModel(
 		"Resources/Models/sponza/sponza.obj", "Resources/Models/sponza/", "Sponza");
 
 	mSponzaModel.first->GetTransform().SetScale(glm::vec3(0.01f));
-
-	mCornellModel = Factory::GetInstance()->InstantiateObjModel(
-		"Resources/Models/CornellBox-Original.obj", "Resources/Models", "CornellBox-Original");
+	
+	mBreakfastRoomModel = Factory::GetInstance()->InstantiateObjModel(
+		"Resources/Models/breakfast_room/breakfast_room.obj", "Resources/Models/breakfast_room/", "BreakfastRoom");
 	
 	// Point light for scene
-	mLamp = CreateRef<PointLight>();
-	mLamp->mNearPlane = 0.1f;
-	LightManager::GetInstance()->AddPointLight(mLamp);
+	Ref<PointLight> pointLight1 = CreateRef<PointLight>();
+	pointLight1->mNearPlane = 0.1f;
+	LightManager::GetInstance()->AddPointLight(pointLight1);
 	
 	// Sun/Direction light for scene 
-	mSun = CreateRef<DirectionalLight>();
-	mSun->mPosition = glm::vec3(0.0f, 12.0f, 0.0f);
-	mSun->mDiffuseColor = glm::vec3(1.0f, 0.95f, 0.85f);
-	mSun->mIntensity = 20.0f;
-	LightManager::GetInstance()->AddDirectionalLight(mSun);
+	Ref<DirectionalLight> directionalLight = CreateRef<DirectionalLight>();
+	directionalLight->mPosition = glm::vec3(0.0f, 12.0f, 0.0f);
+	directionalLight->mDiffuseColor = glm::vec3(1.0f, 0.95f, 0.85f);
+	directionalLight->mIntensity = 20.0f;
+	LightManager::GetInstance()->AddDirectionalLight(directionalLight);
 	
 	LightManager::GetInstance()->Initialize();
 
@@ -254,10 +284,12 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Sun Shadow Pass");
 	mGpuProfiler.Begin(GpuPass::SunShadow);
 
-	if (mSun->mEnabled && mSun->mCastShadow)
+	Ref<DirectionalLight> sun = GetSun();
+
+	if (sun->mEnabled && sun->mCastShadow)
 	{
-		mSun->UpdateDirection();
-		glm::vec3 toSun = -mSun->mDirection;
+		sun->UpdateDirection();
+		glm::vec3 toSun = -sun->mDirection;
 
 		glm::vec3 up = (abs(toSun.y) > 0.99f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
 		glm::vec3 eye = mSunTarget + toSun * 50.0f;
@@ -716,7 +748,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mFinalCompositeShader->SetTextureForUniformSampler("u_DirectLighting", 0, mDirectLightingFB.GetColorTexture(0));
 	float t = std::max(mPresetFade, 0.0f);
 	float fade = t * t * (3.0f - 2.0f * t);
-	mFinalCompositeShader->SetFloat("u_Exposure", mExposure* fade);
+	mFinalCompositeShader->SetFloat("u_Exposure", mExposure * fade);
 	mFinalCompositeShader->SetInt("u_GiEnabled", mGiEnabled ? 1 : 0);
 	mFinalCompositeShader->SetBool("u_EmissiveInGI", mEmissiveInGI);
 	mFinalCompositeShader->SetTextureForUniformSampler("u_Emissive", 2, mGBuffer.GetEmissiveTexture());
@@ -814,7 +846,7 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::SameLine();
 	if (ImGui::Button(" + "))
 	{
-		mNumRays = std::min(6, mNumRays + 1);
+		mNumRays = std::min(8, mNumRays + 1);
 	}
 	if (ImGui::IsItemHovered()) ImGui::SetTooltip("Increase/decrease rays per pixel (performance vs quality).");
 	ImGui::PopID();
@@ -927,20 +959,32 @@ void DeferredRenderingScene::RenderSettingsGui()
 {
 	ImGui::Separator();
 
-	ImGui::TextUnformatted("Scene (1 / 2 / 3)");
+	ImGui::TextUnformatted("Scene (1 / 2 / 3 / 4)");
+	
 	if (ImGui::RadioButton("Cornell Box", mActivePreset == ScenePreset::CORNELL))
 	{
 		ApplyScenePreset(ScenePreset::CORNELL);
 	}
-	ImGui::SameLine();
+	
+	//ImGui::SameLine();
+	
 	if (ImGui::RadioButton("Sponza Day", mActivePreset == ScenePreset::SPONZA_DAY))
 	{
 		ApplyScenePreset(ScenePreset::SPONZA_DAY);
 	}
+	
 	ImGui::SameLine();
+	
 	if (ImGui::RadioButton("Sponza Night", mActivePreset == ScenePreset::SPONZA_NIGHT))
 	{
 		ApplyScenePreset(ScenePreset::SPONZA_NIGHT);
+	}
+	
+	//ImGui::SameLine();
+	
+	if (ImGui::RadioButton("Breakfast Room", mActivePreset == ScenePreset::BREAKFAST_ROOM))
+	{
+		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM);
 	}
 
 	ImGui::Separator();
@@ -958,14 +1002,15 @@ void DeferredRenderingScene::RenderSettingsGui()
 	}
 	ImGui::PopItemWidth();
 
+	Ref<DirectionalLight> sun = GetSun();
 	if (ImGui::CollapsingHeader("Sun"))
 	{
 		ImGui::PushItemWidth(200);
 
-		ImGui::Checkbox("Enabled##Sun", &mSun->mEnabled);
+		ImGui::Checkbox("Enabled##Sun", &sun->mEnabled);
 
-		float azimuth = 90.0f - mSun->mEulerAngles.y;
-		float elevation = -mSun->mEulerAngles.x;
+		float azimuth = 90.0f - sun->mEulerAngles.y;
+		float elevation = -sun->mEulerAngles.x;
 		bool changed = false;
 		changed |= ImGui::SliderFloat("Azimuth", &azimuth, 0.0f, 360.0f);
 		changed |= ImGui::SliderFloat("Elevation", &elevation, 5.0f, 89.0f);
@@ -974,8 +1019,8 @@ void DeferredRenderingScene::RenderSettingsGui()
 			SetSunAngles(azimuth, elevation);
 		}
 
-		ImGui::ColorEdit3("Color##Sun", &mSun->mDiffuseColor.x);
-		ImGui::SliderFloat("Intensity##Sun", &mSun->mIntensity, 0.0f, 50.0f);
+		ImGui::ColorEdit3("Color##Sun", &sun->mDiffuseColor.x);
+		ImGui::SliderFloat("Intensity##Sun", &sun->mIntensity, 0.0f, 50.0f);
 
 		ImGui::Separator();
 		ImGui::TextDisabled("Shadow Map");
@@ -1053,6 +1098,10 @@ void DeferredRenderingScene::KeyCallback(int _key, int _action)
 	{
 		ApplyScenePreset(ScenePreset::SPONZA_NIGHT);
 	}
+	else if (_key == GLFW_KEY_4)
+	{
+		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM);
+	}
 	else if (_key == GLFW_KEY_G)
 	{
 		mGiEnabled = !mGiEnabled;
@@ -1110,41 +1159,94 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 {
 	mFramesSinceReset = 0;
 	mPresetFade = -0.3f;
-
 	mActivePreset = _preset;
+
+	Ref<DirectionalLight> sun = GetSun();
 
 	if (_preset == ScenePreset::CORNELL)
 	{
 		mSceneModel = mCornellModel;
 
-		mSun->mEnabled = false;
-		mSkyColor = glm::vec3(0.55f, 0.52f, 0.48f);
-		mSkyIntensity = 0.0f;
-		mExposure = 1.0f;
 		mSpecularScale = 0.0f;
 		mMaxShadowRadius = 0.035f;
-
-		mGiStrength = 1.0f;
 		mMaxDistance = 3.0f;
 		mMaxSteps = 16;
 		mThickness = 0.15f;
-
-		mLamp->mEnabled = true;
-		mFireflyClamp = 10.0f;
-		mOutlierScale = 10.0f;
 		mNumRays = 4;
 		mAlpha = 0.1f;
 		mATrousNumPasses = 3;
 		mEmissiveScale = 1.0f;
+		mFireflyClamp = 10.0f;
+		mOutlierScale = 10.0f;
 
-		mLamp->mPosition = glm::vec3(0.0f, 1.828f, 0.0f);
-		mLamp->mDiffuseColor = glm::vec3(252.0f / 255.0f, 249.0f / 255.0f, 217.0f / 255.0f);
-		mLamp->mRange = 10.0f;
-		mLamp->mIntensity = 2.2f;
-		mLamp->mLightSize = 1.0f;
-		mLamp->mKernelScale = 1.0f;
+		sun->mEnabled = false;
+		mSkyColor = glm::vec3(0.55f, 0.52f, 0.48f);
+		mSkyIntensity = 0.0f;
+		mExposure = 1.0f;
+		mGiStrength = 1.0f;
+
+		const auto& lamps = EnsurePointLightCount(1);
+		lamps[0]->mEnabled = true;
+		lamps[0]->mPosition = glm::vec3(0.0f, 1.828f, 0.0f);
+		lamps[0]->mDiffuseColor = glm::vec3(252.0f / 255.0f, 249.0f / 255.0f, 217.0f / 255.0f);
+		lamps[0]->mRange = 10.0f;
+		lamps[0]->mIntensity = 2.2f;
+		lamps[0]->mLightSize = 1.0f;
+		lamps[0]->mKernelScale = 1.0f;
+		lamps[0]->mCastShadow = true;
 
 		ApplyCameraView(mCornellView);
+	}
+	else if (_preset == ScenePreset::BREAKFAST_ROOM)
+	{
+		mSceneModel = mBreakfastRoomModel;
+
+		mSpecularScale = 1.0f;
+		mMaxShadowRadius = 0.05f;
+		mMaxDistance = 2.5f;
+		mMaxSteps = 16;
+		mThickness = 0.15f;
+		mNumRays = 8;
+		mAlpha = 0.05f;
+		mATrousNumPasses = 3;
+		mEmissiveScale = 1.0f;
+		mFireflyClamp = 5.0f;
+		mOutlierScale = 10.0f;
+
+		sun->mEnabled = true;
+		sun->mIntensity = 3.100f;
+		sun->mDiffuseColor = glm::vec3(1.0f, 0.8f, 0.55f);
+		SetSunAngles(22.087f, 12.452f);
+		mSunTarget = glm::vec3(-0.6f, 1.5f, -1.9f);
+		mSunOrthoSize = 9.000f;
+		mSkyColor = glm::vec3(0.75f, 0.82f, 1.0f);
+		mSkyIntensity = 0.06f;
+		mExposure = 1.500f;
+		mGiStrength = 1.500f;
+
+		const auto& lamps = EnsurePointLightCount(2);
+
+		lamps[0]->mEnabled = false;
+		lamps[0]->mPosition = glm::vec3(-2.182f, 3.810f, -1.868f);
+		lamps[0]->mDiffuseColor = glm::vec3(0.988f, 0.976f, 0.851f);
+		lamps[0]->mRange = 10.000f;
+		lamps[0]->mIntensity = 2.200f;
+		lamps[0]->mLightSize = 1.000f;
+		lamps[0]->mKernelScale = 1.000f;
+		lamps[0]->mCastShadow = true;
+		lamps[0]->mShadowStrength = 1.000f;
+
+		lamps[1]->mEnabled = false;
+		lamps[1]->mPosition = glm::vec3(0.931f, 3.810f, -1.868f);
+		lamps[1]->mDiffuseColor = glm::vec3(0.988f, 0.976f, 0.851f);
+		lamps[1]->mRange = 10.000f;
+		lamps[1]->mIntensity = 2.200f;
+		lamps[1]->mLightSize = 1.000f;
+		lamps[1]->mKernelScale = 1.000f;
+		lamps[1]->mCastShadow = true;
+		lamps[1]->mShadowStrength = 1.000f;
+
+		ApplyCameraView(mBreakfastRoomView);
 	}
 	else
 	{
@@ -1155,26 +1257,27 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mMaxDistance = 4.0f;
 		mMaxSteps = 16;
 		mThickness = 0.3f;
-
 		mNumRays = 4;
 		mAlpha = 0.1f;
 		mATrousNumPasses = 3;
 		mEmissiveScale = 1.0f;
+		mSunTarget = glm::vec3(0.0f, 6.0f, 0.0f);
+		mSunOrthoSize = 22.0f;
 
 		if (_preset == ScenePreset::SPONZA_DAY)
 		{
 			mFireflyClamp = 5.0f;
 			mOutlierScale = 4.0f;
 
-			mSun->mEnabled = true;
-			mSun->mIntensity = 20.0f;
+			sun->mEnabled = true;
+			sun->mIntensity = 20.0f;
 			SetSunAngles(97.0f, 74.5f);
 			mSkyColor = glm::vec3(0.55f, 0.52f, 0.48f);
 			mSkyIntensity = 0.2f;
 			mExposure = 1.16f;
 			mGiStrength = 1.0f;
 
-			mLamp->mEnabled = false;
+			EnsurePointLightCount(0);
 
 			ApplyCameraView(mSponzaDayView);
 		}
@@ -1183,26 +1286,31 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			mFireflyClamp = 10.0f;
 			mOutlierScale = 10.0f;
 
-			mSun->mEnabled = false;
-			mSun->mIntensity = 20.000f;
-			SetSunAngles(97.000f, 74.500f);
-			mSkyColor = glm::vec3(0.350f, 0.450f, 0.650f);
+			sun->mEnabled = false;
+			mSkyColor = glm::vec3(0.35f, 0.45f, 0.65f);
 			mSkyIntensity = 0.015f;
 			mExposure = 1.265f;
-			mGiStrength = 1.000f;
+			mGiStrength = 1.0f;
 
-			mLamp->mEnabled = true;
-			mLamp->mPosition = glm::vec3(-9.494f, 2.521f, -0.876f);
-			mLamp->mDiffuseColor = glm::vec3(1.000f, 0.970f, 0.850f);
-			mLamp->mRange = 10.000f;
-			mLamp->mIntensity = 1.500f;
+			const auto& lamps = EnsurePointLightCount(1);
+			lamps[0]->mEnabled = true;
+			lamps[0]->mPosition = glm::vec3(-9.494f, 2.521f, -0.876f);
+			lamps[0]->mDiffuseColor = glm::vec3(1.0f, 0.97f, 0.85f);
+			lamps[0]->mRange = 10.0f;
+			lamps[0]->mIntensity = 1.5f;
+			lamps[0]->mLightSize = 1.0f;
+			lamps[0]->mKernelScale = 1.0f;
+			lamps[0]->mCastShadow = true;
 
 			ApplyCameraView(mSponzaNightView);
 		}
 	}
 
-	mLamp->mFarPlane = mLamp->mRange;
-	mLamp->UpdateAttenutationParams();
+	for (const auto& light : LightManager::GetInstance()->GetPointLights())
+	{
+		light->mFarPlane = light->mRange;
+		light->UpdateAttenutationParams();
+	}
 
 	mTemporalIndex = 0;
 }
@@ -1232,8 +1340,35 @@ void DeferredRenderingScene::ApplyCameraView(const CameraView& _cameraView)
 
 void DeferredRenderingScene::SetSunAngles(float _azimuthDeg, float _elevationDeg)
 {
-	mSun->mEulerAngles = glm::vec3(-_elevationDeg, 90.0f - _azimuthDeg, 0.0f);
-	mSun->UpdateDirection();
+	Ref<DirectionalLight> sun = GetSun();
+	if (!sun)
+	{
+		return;
+	}
+
+	sun->mEulerAngles = glm::vec3(-_elevationDeg, 90.0f - _azimuthDeg, 0.0f);
+	sun->UpdateDirection();
+}
+
+const std::vector<Ref<PointLight>>& DeferredRenderingScene::EnsurePointLightCount(size_t _count)
+{
+	LightManager* lm = LightManager::GetInstance();
+	
+	while (lm->GetNumPointLights() < _count)
+	{
+		Ref<PointLight> light = CreateRef<PointLight>();
+		light->mNearPlane = 0.1f;
+		light->mCastShadow = false;
+		light->Initialize();
+		lm->AddPointLight(light);
+	}
+
+	for (const auto& light : lm->GetPointLights())
+	{
+		light->mEnabled = false;
+	}
+
+	return lm->GetPointLights();
 }
 
 void DeferredRenderingScene::UpdateCameraPath(float _deltaTime)
@@ -1273,47 +1408,58 @@ void DeferredRenderingScene::UpdateCameraPath(float _deltaTime)
 
 void DeferredRenderingScene::CopyPresetToClipboard()
 {
+	Ref<DirectionalLight> sun = GetSun();
 	Ref<Camera> cam = SceneManager::GetInstance()->GetDefaultCamera();
-	if (!cam)
+	if (!cam || !sun)
 	{
 		return;
 	}
 
-	glm::vec3 camPos = cam->GetPosition();
-	glm::vec3 camRot = cam->GetEulerAngles();
-	float sunAzimuth = 90.0f - mSun->mEulerAngles.y;
-	float sunElevation = -mSun->mEulerAngles.x;
+	std::string text;
+	char buf[1024];
 
-	char buf[2048];
 	snprintf(buf, sizeof(buf),
-		"mSun->mEnabled = %s;\n"
-		"mSun->mIntensity = %.3ff;\n"
+		"sun->mEnabled = %s;\n"
+		"sun->mIntensity = %.3ff;\n"
+		"sun->mDiffuseColor = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
 		"SetSunAngles(%.3ff, %.3ff);\n"
+		"mSunTarget = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
+		"mSunOrthoSize = %.3ff;\n"
 		"mSkyColor = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
 		"mSkyIntensity = %.3ff;\n"
 		"mExposure = %.3ff;\n"
-		"mGiStrength = %.3ff;\n"
-		"\n"
-		"mLamp->mEnabled = %s;\n"
-		"mLamp->mPosition = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
-		"mLamp->mDiffuseColor = glm::vec3(%.3ff, %.3ff, %.3ff);\n"
-		"mLamp->mRange = %.3ff;\n"
-		"mLamp->mIntensity = %.3ff;\n"
-		"\n"
-		"// CameraView: { glm::vec3(%.3ff, %.3ff, %.3ff), glm::vec3(%.3ff, %.3ff, %.3ff) }\n",
-		mSun->mEnabled ? "true" : "false",
-		mSun->mIntensity,
-		sunAzimuth, sunElevation,
+		"mGiStrength = %.3ff;\n\n",
+		sun->mEnabled ? "true" : "false",
+		sun->mIntensity,
+		sun->mDiffuseColor.x, sun->mDiffuseColor.y, sun->mDiffuseColor.z,
+		90.0f - sun->mEulerAngles.y, -sun->mEulerAngles.x,
+		mSunTarget.x, mSunTarget.y, mSunTarget.z,
+		mSunOrthoSize,
 		mSkyColor.x, mSkyColor.y, mSkyColor.z,
 		mSkyIntensity,
 		mExposure,
-		mGiStrength,
-		mLamp->mEnabled ? "true" : "false",
-		mLamp->mPosition.x, mLamp->mPosition.y, mLamp->mPosition.z,
-		mLamp->mDiffuseColor.x, mLamp->mDiffuseColor.y, mLamp->mDiffuseColor.z,
-		mLamp->mRange,
-		mLamp->mIntensity,
-		camPos.x, camPos.y, camPos.z, camRot.x, camRot.y, camRot.z);
+		mGiStrength);
+	text += buf;
 
-	ImGui::SetClipboardText(buf);
+	const auto& lamps = LightManager::GetInstance()->GetPointLights();
+	text += "const auto& lamps = EnsurePointLightCount(" + std::to_string(lamps.size()) + ");\n\n";
+	for (size_t i = 0; i < lamps.size(); i++)
+	{
+		text += LampPresetText(i, lamps[i]);
+	}
+
+	glm::vec3 p = cam->GetPosition();
+	glm::vec3 e = cam->GetEulerAngles();
+	snprintf(buf, sizeof(buf),
+		"// CameraView: { glm::vec3(%.3ff, %.3ff, %.3ff), glm::vec3(%.3ff, %.3ff, %.3ff) }\n",
+		p.x, p.y, p.z, e.x, e.y, e.z);
+	text += buf;
+
+	ImGui::SetClipboardText(text.c_str());
+}
+
+Ref<DirectionalLight> DeferredRenderingScene::GetSun() const
+{
+	const auto& dirLights = LightManager::GetInstance()->GetDirectionalLights();
+	return dirLights.empty() ? nullptr : dirLights[0];
 }

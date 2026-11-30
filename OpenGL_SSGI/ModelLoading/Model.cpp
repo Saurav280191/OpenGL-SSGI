@@ -142,6 +142,11 @@ void Model::ProcessObjMaterials(const std::vector<tinyobj::material_t>& _tinyObj
                 materialInfo.metallicRoughnessMap = metallic;
             }
         }
+        
+        if (materialInfo.diffuseMap && materialInfo.diffuseColor == glm::vec3(0.0f))
+        {
+            materialInfo.diffuseColor = glm::vec3(1.0f);
+        }
 
         mMaterialInfoMap.insert({ materialIndex++, materialInfo });
     }
