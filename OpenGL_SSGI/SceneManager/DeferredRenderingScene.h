@@ -23,7 +23,8 @@ enum class ScenePreset
 	CORNELL,
 	SPONZA_DAY,
 	SPONZA_NIGHT,
-	BREAKFAST_ROOM
+	BREAKFAST_ROOM_DAY,
+	BREAKFAST_ROOM_NIGHT
 };
 
 struct CameraView
@@ -229,8 +230,7 @@ private:
 	int mSsgiH;
 
 	CameraView mCornellView = { glm::vec3(0.0f, 1.0f, 2.74f), glm::vec3(0.0f) };
-	CameraView mSponzaDayView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
-	CameraView mSponzaNightView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
+	CameraView mSponzaView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };;
 	CameraView mBreakfastRoomView = { glm::vec3(-4.076f, 3.166f, 6.274f), glm::vec3(-5.951f, -32.415f, 0.000f) };
 
 	// Camera animation variables

@@ -982,9 +982,16 @@ void DeferredRenderingScene::RenderSettingsGui()
 	
 	//ImGui::SameLine();
 	
-	if (ImGui::RadioButton("Breakfast Room", mActivePreset == ScenePreset::BREAKFAST_ROOM))
+	if (ImGui::RadioButton("Breakfast Room Day", mActivePreset == ScenePreset::BREAKFAST_ROOM_DAY))
 	{
-		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM);
+		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM_DAY);
+	}
+
+	ImGui::SameLine();
+
+	if (ImGui::RadioButton("Breakfast Room Night", mActivePreset == ScenePreset::BREAKFAST_ROOM_NIGHT))
+	{
+		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM_NIGHT);
 	}
 
 	ImGui::Separator();
@@ -1100,7 +1107,11 @@ void DeferredRenderingScene::KeyCallback(int _key, int _action)
 	}
 	else if (_key == GLFW_KEY_4)
 	{
-		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM);
+		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM_DAY);
+	}
+	else if (_key == GLFW_KEY_5)
+	{
+		ApplyScenePreset(ScenePreset::BREAKFAST_ROOM_NIGHT);
 	}
 	else if (_key == GLFW_KEY_G)
 	{
@@ -1197,8 +1208,10 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 
 		ApplyCameraView(mCornellView);
 	}
-	else if (_preset == ScenePreset::BREAKFAST_ROOM)
+	else if (_preset == ScenePreset::BREAKFAST_ROOM_DAY || _preset == ScenePreset::BREAKFAST_ROOM_NIGHT)
 	{
+		bool night = (_preset == ScenePreset::BREAKFAST_ROOM_NIGHT);
+
 		mSceneModel = mBreakfastRoomModel;
 
 		mSpecularScale = 1.0f;
@@ -1210,37 +1223,49 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mAlpha = 0.05f;
 		mATrousNumPasses = 3;
 		mEmissiveScale = 1.0f;
-		mFireflyClamp = 5.0f;
 		mOutlierScale = 10.0f;
 
-		sun->mEnabled = true;
+		sun->mEnabled = !night;
 		sun->mIntensity = 3.100f;
 		sun->mDiffuseColor = glm::vec3(1.0f, 0.8f, 0.55f);
 		SetSunAngles(22.087f, 12.452f);
 		mSunTarget = glm::vec3(-0.6f, 1.5f, -1.9f);
 		mSunOrthoSize = 9.000f;
-		mSkyColor = glm::vec3(0.75f, 0.82f, 1.0f);
-		mSkyIntensity = 0.06f;
-		mExposure = 1.500f;
+		
+		if (night)
+		{
+			mSkyColor = glm::vec3(0.35f, 0.45f, 0.65f);
+			mSkyIntensity = 0.015f;
+			mExposure = 1.5f;
+			mFireflyClamp = 10.0f;
+		}
+		else
+		{
+			mSkyColor = glm::vec3(0.75f, 0.82f, 1.0f);
+			mSkyIntensity = 0.06f;
+			mExposure = 1.5f;
+			mFireflyClamp = 5.0f;
+		}
+
 		mGiStrength = 1.500f;
 
 		const auto& lamps = EnsurePointLightCount(2);
 
-		lamps[0]->mEnabled = false;
+		lamps[0]->mEnabled = night;
 		lamps[0]->mPosition = glm::vec3(-2.182f, 3.810f, -1.868f);
-		lamps[0]->mDiffuseColor = glm::vec3(0.988f, 0.976f, 0.851f);
-		lamps[0]->mRange = 10.000f;
-		lamps[0]->mIntensity = 2.200f;
+		lamps[0]->mDiffuseColor = glm::vec3(1.0f, 0.75f, 0.45f);
+		lamps[0]->mRange = 5.5f;
+		lamps[0]->mIntensity = 3.5f;
 		lamps[0]->mLightSize = 1.000f;
 		lamps[0]->mKernelScale = 1.000f;
 		lamps[0]->mCastShadow = true;
 		lamps[0]->mShadowStrength = 1.000f;
 
-		lamps[1]->mEnabled = false;
+		lamps[1]->mEnabled = night;
 		lamps[1]->mPosition = glm::vec3(0.931f, 3.810f, -1.868f);
-		lamps[1]->mDiffuseColor = glm::vec3(0.988f, 0.976f, 0.851f);
-		lamps[1]->mRange = 10.000f;
-		lamps[1]->mIntensity = 2.200f;
+		lamps[1]->mDiffuseColor = glm::vec3(1.0f, 0.75f, 0.45f);
+		lamps[1]->mRange = 5.5f;
+		lamps[1]->mIntensity = 3.5f;
 		lamps[1]->mLightSize = 1.000f;
 		lamps[1]->mKernelScale = 1.000f;
 		lamps[1]->mCastShadow = true;
@@ -1278,8 +1303,6 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			mGiStrength = 1.0f;
 
 			EnsurePointLightCount(0);
-
-			ApplyCameraView(mSponzaDayView);
 		}
 		else
 		{
@@ -1301,9 +1324,9 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			lamps[0]->mLightSize = 1.0f;
 			lamps[0]->mKernelScale = 1.0f;
 			lamps[0]->mCastShadow = true;
-
-			ApplyCameraView(mSponzaNightView);
 		}
+
+		ApplyCameraView(mSponzaView);
 	}
 
 	for (const auto& light : LightManager::GetInstance()->GetPointLights())
