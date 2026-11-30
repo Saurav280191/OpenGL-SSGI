@@ -731,7 +731,23 @@ void LightManager::RenderGui()
 
 				if (ImGui::Button("Duplicate Point Light"))
 				{
-					AddPointLight(pointLight);
+					Ref<PointLight> copy = CreateRef<PointLight>();
+					copy->mPosition = pointLight->mPosition + glm::vec3(0.5f, 0.0f, 0.0f);
+					copy->mDiffuseColor = pointLight->mDiffuseColor;
+					copy->mDiffuseStrength = pointLight->mDiffuseStrength;
+					copy->mIntensity = pointLight->mIntensity;
+					copy->mRange = pointLight->mRange;
+					copy->mNearPlane = pointLight->mNearPlane;
+					copy->mFarPlane = pointLight->mFarPlane;
+					copy->mLightSize = pointLight->mLightSize;
+					copy->mKernelScale = pointLight->mKernelScale;
+					copy->mCastShadow = false;
+					copy->mShadowStrength = pointLight->mShadowStrength;
+					copy->mShowGui = pointLight->mShowGui;
+					copy->UpdateAttenutationParams();
+					copy->Initialize();
+
+					AddPointLight(copy);
 					InitializePointLights();
 				}
 
