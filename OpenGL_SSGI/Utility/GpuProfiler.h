@@ -21,6 +21,7 @@ enum class GpuPass : int
 	Temporal,
 	ATrous,
 	Composite,
+	Bloom,
 	Tonemap,
 	Count
 };
@@ -115,7 +116,7 @@ public:
 	{
 		static const char* names[kPassCount] = {
 			"Sun Shadow", "Point Shadow", "G-Buffer", "Motion Downsample", "Direct Lighting",
-			"SSGI Trace", "Variance", "Temporal", "A-Trous", "Composite", "Tonemap"
+			"SSGI Trace", "Variance", "Temporal", "A-Trous", "Composite", "Bloom", "Tonemap"
 		};
 		return names[(int)_pass];
 	}

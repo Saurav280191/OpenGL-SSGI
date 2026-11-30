@@ -317,5 +317,11 @@
     <None Include="Resources\Shaders\Tonemap.frag">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Resources\Shaders\BloomUpsample.frag">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Resources\Shaders\BloomDownsample.frag">
+      <Filter>Shaders</Filter>
+    </None>
   </ItemGroup>
 </Project>

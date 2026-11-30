@@ -252,6 +252,8 @@ echo Done.</Command>
   </ItemGroup>
   <ItemGroup>
     <None Include="Resources\Shaders\ATrousFilter.frag" />
+    <None Include="Resources\Shaders\BloomDownsample.frag" />
+    <None Include="Resources\Shaders\BloomUpsample.frag" />
     <None Include="Resources\Shaders\DirShadowDepth.frag" />
     <None Include="Resources\Shaders\DirShadowDepth.vert" />
     <None Include="Resources\Shaders\DownsampleMotion.frag" />

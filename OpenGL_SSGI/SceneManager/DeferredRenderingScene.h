@@ -252,4 +252,25 @@ private:
 	glm::vec3 mSphereBasePos = glm::vec3(0.0f);
 	float mSphereTime = 0.0f;
 	bool mAnimateSphere = true;
+
+	// Bloom
+	struct BloomMip
+	{
+		GLuint texture = 0;
+		int width = 0;
+		int height = 0;
+	};
+
+	void CreateBloomMips(int _width, int _height, int _numMips);
+	void DeleteBloomMips();
+	void RenderBloom(GLuint _hdrTexture, int _width, int _height);
+
+	std::vector<BloomMip> mBloomMips;
+	GLuint mBloomFBO = 0;
+	Ref<ShaderProgram> mBloomDownShaderProgram;
+	Ref<ShaderProgram> mBloomUpShaderProgram;
+
+	bool mBloomEnabled = true;
+	float mBloomStrength = 0.04f;
+	float mBloomFilterRadius = 0.005f;
 };

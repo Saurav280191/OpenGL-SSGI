@@ -97,7 +97,8 @@ mSunOrthoSize(22.0f),
 mSunTarget(0.0f, 6.0f, 0.0f),
 mSunViewProj(1.0f),
 mPathStart({0.0f, 0.0f, 0.0f}),
-mPathEnd({0.0f, 0.0f, 0.0f})
+mPathEnd({0.0f, 0.0f, 0.0f}),
+mShowEmissiveSpheres(false)
 {
 	Application::GetInstance()->EnableDeferredRendering();
 
@@ -139,6 +140,10 @@ DeferredRenderingScene::~DeferredRenderingScene()
 	mDownsampleMotionShaderProgram = nullptr;
 	mDirShadowShaderProgram = nullptr;
 	mTonemapShaderProgram = nullptr;
+
+	DeleteBloomMips();
+	mBloomDownShaderProgram = nullptr;
+	mBloomUpShaderProgram = nullptr;
 	
 	LightManager::GetInstance()->RemoveAllLights();
 }
@@ -184,6 +189,12 @@ void DeferredRenderingScene::Initialize()
 	mTonemapShaderProgram = ShaderLoader::CreateProgram("Tonemap",
 		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/Tonemap.frag");
 
+	mBloomDownShaderProgram = ShaderLoader::CreateProgram("BloomDownsample",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/BloomDownsample.frag");
+
+	mBloomUpShaderProgram = ShaderLoader::CreateProgram("BloomUpsample",
+		"Resources/Shaders/Fullscreen.vert", "Resources/Shaders/BloomUpsample.frag");
+
 	mSunShadowMap.Initialize(4096);
 
 	// Load blue noise texture for SSGI shader
@@ -200,6 +211,9 @@ void DeferredRenderingScene::Initialize()
 
 	// Create HDR framebuffer
 	mHdrFB.Initialize(w, h, { hdrColor }, 0);
+	
+	// Create Bloom Mips
+	CreateBloomMips(w, h, 6);
 
 	mSsgiW = int(w * mSSGIResolutionScale);
 	mSsgiH = int(h * mSSGIResolutionScale);
@@ -835,6 +849,19 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	glPopDebugGroup();
 #pragma endregion
 
+#pragma region Bloom Pass
+	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Bloom Pass");
+	mGpuProfiler.Begin(GpuPass::Bloom);
+
+	if (mBloomEnabled && mDebugView == DebugView::NONE)
+	{
+		RenderBloom(mHdrFB.GetColorTexture(0), w, h);
+	}
+
+	mGpuProfiler.End(GpuPass::Bloom);
+	glPopDebugGroup();
+#pragma endregion
+
 #pragma region Tonemap Pass
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Tonemap Pass");
 	mGpuProfiler.Begin(GpuPass::Tonemap);
@@ -845,14 +872,16 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mTonemapShaderProgram->Enable();
 	mTonemapShaderProgram->SetTextureForUniformSampler("u_HdrColor", 0, mHdrFB.GetColorTexture(0));
 	mTonemapShaderProgram->SetFloat("u_Exposure", mExposure * fade);
-	mTonemapShaderProgram->SetInt("u_BloomEnabled", 0);
+	mTonemapShaderProgram->SetTextureForUniformSampler("u_Bloom", 1, mBloomMips[0].texture);
+	mTonemapShaderProgram->SetInt("u_BloomEnabled", mBloomEnabled ? 1 : 0);
+	mTonemapShaderProgram->SetFloat("u_BloomStrength", mBloomStrength);
 	mTonemapShaderProgram->SetInt("u_DebugActive", mDebugView != DebugView::NONE ? 1 : 0);
 	mScreenQuadNode->Render(mTonemapShaderProgram);
 
 	mGpuProfiler.End(GpuPass::Tonemap);
 	glPopDebugGroup();
 #pragma endregion
-
+	
 	mFramesSinceReset++;
 }
 
@@ -1066,6 +1095,9 @@ void DeferredRenderingScene::RenderSettingsGui()
 	{
 		ImGui::SetTooltip("Caps the point-light PCF disk. 0 = hard shadows, higher = softer.");
 	}
+	ImGui::Checkbox("Bloom (B)", &mBloomEnabled);
+	ImGui::SliderFloat("Bloom Strength", &mBloomStrength, 0.0f, 0.5f, "%.3f");
+	ImGui::SliderFloat("Bloom Radius", &mBloomFilterRadius, 0.001f, 0.02f, "%.3f");
 	ImGui::PopItemWidth();
 
 	Ref<DirectionalLight> sun = GetSun();
@@ -1114,8 +1146,11 @@ void DeferredRenderingScene::RenderSettingsGui()
 		ImGui::Text("Arrow Keys      : Move camera");
 		ImGui::Text("Space / LShift  : Up / Down");
 		ImGui::Text("Right Mouse     : Rotate");
-		ImGui::Text("1 / 2 / 3       : Switch scene");
+		ImGui::Text("1 - 5           : Switch scene");
 		ImGui::Text("G               : Toggle GI");
+		ImGui::Text("B               : Toggle bloom");
+		ImGui::Text("K / L           : Set camera path start / end");
+		ImGui::Text("P               : Play camera path");
 		ImGui::Text("F1              : Show/Hide UI");
 	}
 
@@ -1175,6 +1210,10 @@ void DeferredRenderingScene::KeyCallback(int _key, int _action)
 	else if (_key == GLFW_KEY_G)
 	{
 		mGiEnabled = !mGiEnabled;
+	}
+	else if (_key == GLFW_KEY_B)
+	{
+		mBloomEnabled = !mBloomEnabled;
 	}
 	else if (_key == GLFW_KEY_K)
 	{
@@ -1236,7 +1275,8 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 	if (_preset == ScenePreset::CORNELL)
 	{
 		mSceneModel = mCornellModel;
-		
+		mBloomStrength = 0.06f;
+
 		mShowEmissiveSpheres = false;
 		mEmissiveInGI = true;
 
@@ -1299,6 +1339,8 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		
 		if (night)
 		{
+			mBloomStrength = 0.06f;
+			
 			mSkyColor = glm::vec3(0.35f, 0.45f, 0.65f);
 			mSkyIntensity = 0.015f;
 			mExposure = 1.5f;
@@ -1306,6 +1348,8 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		}
 		else
 		{
+			mBloomStrength = 0.04f;
+			
 			mSkyColor = glm::vec3(0.75f, 0.82f, 1.0f);
 			mSkyIntensity = 0.06f;
 			mExposure = 1.5f;
@@ -1353,6 +1397,8 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 
 		if (_preset == ScenePreset::SPONZA_DAY)
 		{
+			mBloomStrength = 0.04f;
+
 			mNumRays = 4;
 			mAlpha = 0.1f;
 			mATrousNumPasses = 3;
@@ -1374,6 +1420,8 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		}
 		else
 		{
+			mBloomStrength = 0.06f;
+
 			mNumRays = 8;
 			mAlpha = 0.05f;
 			mATrousNumPasses = 4;
@@ -1582,4 +1630,101 @@ Ref<DirectionalLight> DeferredRenderingScene::GetSun() const
 {
 	const auto& dirLights = LightManager::GetInstance()->GetDirectionalLights();
 	return dirLights.empty() ? nullptr : dirLights[0];
+}
+
+void DeferredRenderingScene::CreateBloomMips(int _width, int _height, int _numMips)
+{
+	glGenFramebuffers(1, &mBloomFBO);
+
+	int w = _width;
+	int h = _height;
+
+	for (int i = 0; i < _numMips; i++)
+	{
+		w = std::max(1, w / 2);
+		h = std::max(1, h / 2);
+
+		BloomMip mip;
+		mip.width = w;
+		mip.height = h;
+
+		glGenTextures(1, &mip.texture);
+		glBindTexture(GL_TEXTURE_2D, mip.texture);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, w, h, 0, GL_RGB, GL_FLOAT, nullptr);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glObjectLabel(GL_TEXTURE, mip.texture, -1, ("BloomMip_" + std::to_string(i)).c_str());
+
+		mBloomMips.push_back(mip);
+	}
+
+	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void DeferredRenderingScene::DeleteBloomMips()
+{
+	for (BloomMip& mip : mBloomMips)
+	{
+		glDeleteTextures(1, &mip.texture);
+	}
+	mBloomMips.clear();
+
+	if (mBloomFBO != 0)
+	{
+		glDeleteFramebuffers(1, &mBloomFBO);
+		mBloomFBO = 0;
+	}
+}
+
+void DeferredRenderingScene::RenderBloom(GLuint _hdrTexture, int _width, int _height)
+{
+	glBindFramebuffer(GL_FRAMEBUFFER, mBloomFBO);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+
+	mBloomDownShaderProgram->Enable();
+
+	GLuint source = _hdrTexture;
+	glm::vec2 srcSize((float)_width, (float)_height);
+
+	for (size_t i = 0; i < mBloomMips.size(); i++)
+	{
+		const BloomMip& mip = mBloomMips[i];
+
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mip.texture, 0);
+		glViewport(0, 0, mip.width, mip.height);
+
+		mBloomDownShaderProgram->SetTextureForUniformSampler("u_Source", 0, source);
+		mBloomDownShaderProgram->SetVec2("u_SrcTexelSize", 1.0f / srcSize);
+		mBloomDownShaderProgram->SetInt("u_FirstMip", i == 0 ? 1 : 0);
+		mScreenQuadNode->Render(mBloomDownShaderProgram);
+
+		source = mip.texture;
+		srcSize = glm::vec2((float)mip.width, (float)mip.height);
+	}
+
+	mBloomUpShaderProgram->Enable();
+	mBloomUpShaderProgram->SetFloat("u_FilterRadius", mBloomFilterRadius);
+
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ONE, GL_ONE);
+	glBlendEquation(GL_FUNC_ADD);
+
+	for (size_t i = mBloomMips.size() - 1; i > 0; i--)
+	{
+		const BloomMip& smallMip = mBloomMips[i];
+		const BloomMip& bigMip = mBloomMips[i - 1];
+
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bigMip.texture, 0);
+		glViewport(0, 0, bigMip.width, bigMip.height);
+
+		mBloomUpShaderProgram->SetTextureForUniformSampler("u_Source", 0, smallMip.texture);
+		mScreenQuadNode->Render(mBloomUpShaderProgram);
+	}
+
+	glDisable(GL_BLEND);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glViewport(0, 0, _width, _height);
 }
