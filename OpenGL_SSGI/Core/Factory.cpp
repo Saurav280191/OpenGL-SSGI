@@ -43,6 +43,12 @@ Ref<Node> Factory::InstantiatePrimitive(PrimitiveType _primitiveType, std::strin
 		}
 		break;
 
+		case PrimitiveType::SPHERE:
+		{
+			gameObject = CreateRef<Sphere>(_name);
+		}
+		break;
+
 		// TODO: Add more case for more primitive types
 	}
 	

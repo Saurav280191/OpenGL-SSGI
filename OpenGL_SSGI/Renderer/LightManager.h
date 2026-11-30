@@ -13,6 +13,8 @@
 #include "Utility/Utility.h"
 #include "ShaderProgram.h"
 
+class Node;
+
 class Light
 {
 public:
@@ -88,7 +90,7 @@ public:
 	float mKernelScale = 0.6f;
 
 private:
-	Sphere mLightSphereGui;
+	Ref<Node> mLightSphereGui;
 
 	Transform mLightRadiusGuiTransform;
 	Mesh mLightRadiusGuiMesh;

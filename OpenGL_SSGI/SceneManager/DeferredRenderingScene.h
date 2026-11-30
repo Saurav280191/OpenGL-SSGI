@@ -107,10 +107,17 @@ private:
 	// Shader for motion vector
 	Ref<ShaderProgram> mDownsampleMotionShaderProgram;
 
-	// Active scene model (Sponza or Cornell box)
-	std::pair<Ref<Node>, Ref<Model>> mSceneModel;
-
 	Ref<Node> mScreenQuadNode;
+	Ref<Node> mEmissiveSphere;
+	bool mShowEmissiveSpheres;
+
+	std::pair<Ref<Node>, Ref<Model>> mSponzaModel;
+	std::pair<Ref<Node>, Ref<Model>> mCornellModel;
+	std::pair<Ref<Node>, Ref<Model>> mBreakfastRoomModel;
+
+	// Active scene model (Cornell box, Sponza, or Breakfast_Room)
+	std::pair<Ref<Node>, Ref<Model>> mSceneModel;
+	ScenePreset mActivePreset = ScenePreset::CORNELL;
 
 	GeometryBuffer mGBuffer;
 
@@ -219,11 +226,6 @@ private:
 	float			mEmissiveScale = 1.0f;
 	bool			mEmissiveInGI = false;
 
-	std::pair<Ref<Node>, Ref<Model>> mSponzaModel;
-	std::pair<Ref<Node>, Ref<Model>> mCornellModel;
-	std::pair<Ref<Node>, Ref<Model>> mBreakfastRoomModel;
-	
-	ScenePreset mActivePreset = ScenePreset::SPONZA_DAY;
 	DebugView mDebugView = DebugView::NONE;
 
 	int mSsgiW;
@@ -238,4 +240,12 @@ private:
 	CameraView mPathEnd;
 	float mPathTime = -1.0f;
 	float mPathDuration = 8.0f;
+
+	// Animate emissive sphere variables
+	float mSphereAmplitude = 8.0f;
+	float mSphereSpeed = 0.3f;
+	Ref<PointLight> mSphereLight;
+	glm::vec3 mSphereBasePos = glm::vec3(0.0f);
+	float mSphereTime = 0.0f;
+	bool mAnimateSphere = true;
 };

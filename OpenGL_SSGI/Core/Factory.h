@@ -13,13 +13,15 @@
 #include "Quad.h"
 #include "FullScreenQuad.h"
 #include "Cube.h"
+#include "SPHERE.h"
 #include "Model.h"
 
 enum PrimitiveType
 {
 	QUAD,
 	FULLSCREENQUAD,
-	CUBE
+	CUBE,
+	SPHERE
 	// TODO: Add more types
 };
 

@@ -8,10 +8,10 @@
  */
 #include "Sphere.h"
 
-Sphere::Sphere():
-    mActive(true)
+Sphere::Sphere(std::string _name):
+    GameObject(_name)
 {
-
+    mMesh = new Mesh();
 }
 
 Sphere::~Sphere()
@@ -75,60 +75,15 @@ void Sphere::Initialize(int _numInstances)
         }
     }
 
-    // Send data to mesh
-    mMesh.ComputeTangents(vertices, indices);
-    mMesh.Create(vertices, indices, _numInstances);
-}
-
-void Sphere::Update(float _deltaTime)
-{
-    if (mActive)
-    {
-        mTransform.Update(_deltaTime);
-    }
+    mMesh->Create(vertices, indices, _numInstances);
 }
 
 void Sphere::Render(const Ref<ShaderProgram>& _shaderProgram)
 {
-    if (mActive)
-    {
-        // Pass model matrix to shader
-        _shaderProgram->SetMat4("u_ModelMatrix", mTransform.GetModelMatrix());
-        mMesh.Render(_shaderProgram);
-    }
+    mMesh->Render(_shaderProgram);
 }
 
 void Sphere::Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices)
 {
-    mMesh.Render(_shaderProgram, _modelMatrices);
-}
-
-void Sphere::Delete()
-{
-	mMesh.Delete();
-}
-
-void Sphere::SetColor(float _r, float _g, float _b)
-{
-    mMesh.GetMaterial()->SetAlbedoColor(_r, _g, _b);
-}
-
-Mesh* Sphere::GetMesh()
-{
-	return &mMesh;
-}
-
-Transform* Sphere::GetTransform()
-{
-    return &mTransform;
-}
-
-void Sphere::SetActive(bool _active)
-{
-    mActive = _active;
-}
-
-bool Sphere::IsActive()
-{
-    return mActive;
+    mMesh->Render(_shaderProgram, _modelMatrices);
 }

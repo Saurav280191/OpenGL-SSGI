@@ -8,31 +8,17 @@
  */
 #pragma once
 #include "afx.h"
-#include "Mesh.h"
-#include "Transform.h"
-#include "Texture.h"
+#include "GameObject.h"
 
-class Sphere 
+class Sphere : public GameObject
 {
 public:
-	Sphere();
+	Sphere(std::string _name);
 	~Sphere();
 
-	void Initialize(int _numInstances = 1);
-	void Update(float _deltaTime);
-	void Render(const Ref<ShaderProgram>& _shaderProgram);
-	void Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices);
-	void Delete();
-
-	void SetColor(float _r, float _g, float _b);
-
-	Mesh* GetMesh();
-	Transform* GetTransform();
-
-	void SetActive(bool _active);
-	bool IsActive();
+	void Initialize(int _numInstances = 0) override;
+	void Render(const Ref<ShaderProgram>& _shaderProgram) override;
+	void Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices) override;
 private:
-	Mesh mMesh;				// Mesh
-	Transform mTransform;	// Transform 
-	bool mActive;			// Update and Render only get called when mActive is true
+	
 };

@@ -236,6 +236,13 @@ void DeferredRenderingScene::Initialize()
 	mBreakfastRoomModel = Factory::GetInstance()->InstantiateObjModel(
 		"Resources/Models/breakfast_room/breakfast_room.obj", "Resources/Models/breakfast_room/", "BreakfastRoom");
 	
+	mEmissiveSphere = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::SPHERE, "EmissiveSphere");
+	mEmissiveSphere->GetTransform().SetPosition(glm::vec3(-8.0f, 1.5f, 3.8f));
+	mEmissiveSphere->GetTransform().SetScale(glm::vec3(0.5f));
+	Material* sphereMat = mEmissiveSphere->GetAttachedGameObject()->GetMesh()->GetMaterial();
+	sphereMat->SetAlbedoColor(0.05f, 0.05f, 0.05f);
+	sphereMat->SetEmissiveColor(glm::vec3(0.0f, 1.0f, 1.0f));
+
 	// Point light for scene
 	Ref<PointLight> pointLight1 = CreateRef<PointLight>();
 	pointLight1->mNearPlane = 0.1f;
@@ -257,6 +264,24 @@ void DeferredRenderingScene::Initialize()
 void DeferredRenderingScene::Update(float _deltaTime)
 {
 	mScreenQuadNode->Update(_deltaTime);
+
+	if (mShowEmissiveSpheres)
+	{
+		if (mAnimateSphere)
+		{
+			mSphereTime += _deltaTime;
+		}
+
+		glm::vec3 pos = mSphereBasePos + glm::vec3(mSphereAmplitude * sin(mSphereTime * mSphereSpeed), 0.0f, 0.0f);
+		mEmissiveSphere->GetTransform().SetPosition(pos);
+
+		if (mSphereLight)
+		{
+			mSphereLight->mPosition = pos;
+		}
+
+		mEmissiveSphere->Update(_deltaTime);
+	}
 
 	// mSceneModel holds either Sponza or the Cornell box
 	mSceneModel.first->Update(_deltaTime);
@@ -298,7 +323,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		glm::mat4 sunProj = glm::ortho(-mSunOrthoSize, mSunOrthoSize, -mSunOrthoSize, mSunOrthoSize, 1.0f, 100.0f);
 		mSunViewProj = sunProj * sunView;
 
-		mSunShadowMap.Bind();                       // binds FBO + sets viewport to shadow map size
+		mSunShadowMap.Bind();                    // Binds FBO + sets viewport to shadow map size
 
 		glEnable(GL_DEPTH_TEST);
 		glDepthMask(GL_TRUE);
@@ -408,8 +433,14 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 
 	_camera->Render(mGeometryPassShaderProgram);
 
-	// Render scene (Sponza or Cornell box)
+	// Render scene (Cornell box, Sponza, or Beeakfast_Room)
 	mSceneModel.first->Render(mGeometryPassShaderProgram);
+	
+	// Show emissive sphere
+	if (mShowEmissiveSpheres)
+	{
+		mEmissiveSphere->Render(mGeometryPassShaderProgram);
+	}
 
 	// Unbind G-Buffer
 	mGBuffer.Unbind();
@@ -579,6 +610,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mGpuProfiler.End(GpuPass::Variance);
 #pragma endregion
 
+	// Half-res depth ping-pong: current frame for SSGI, previous frame for temporal reprojection
 	mHalfDepthIndex = 1 - mHalfDepthIndex;
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, mGBuffer.GetFBO());
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GetCurrentHalfDepthFB().GetFBO());
@@ -1177,6 +1209,9 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 	if (_preset == ScenePreset::CORNELL)
 	{
 		mSceneModel = mCornellModel;
+		
+		mShowEmissiveSpheres = false;
+		mEmissiveInGI = true;
 
 		mSpecularScale = 0.0f;
 		mMaxShadowRadius = 0.035f;
@@ -1213,6 +1248,9 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		bool night = (_preset == ScenePreset::BREAKFAST_ROOM_NIGHT);
 
 		mSceneModel = mBreakfastRoomModel;
+		
+		mShowEmissiveSpheres = false;
+		mSphereLight = nullptr;
 
 		mSpecularScale = 1.0f;
 		mMaxShadowRadius = 0.05f;
@@ -1282,17 +1320,20 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		mMaxDistance = 4.0f;
 		mMaxSteps = 16;
 		mThickness = 0.3f;
-		mNumRays = 4;
-		mAlpha = 0.1f;
-		mATrousNumPasses = 3;
 		mEmissiveScale = 1.0f;
 		mSunTarget = glm::vec3(0.0f, 6.0f, 0.0f);
 		mSunOrthoSize = 22.0f;
 
 		if (_preset == ScenePreset::SPONZA_DAY)
 		{
+			mNumRays = 4;
+			mAlpha = 0.1f;
+			mATrousNumPasses = 3;
+
 			mFireflyClamp = 5.0f;
 			mOutlierScale = 4.0f;
+			mShowEmissiveSpheres = false;
+			mEmissiveInGI = false;
 
 			sun->mEnabled = true;
 			sun->mIntensity = 20.0f;
@@ -1306,24 +1347,53 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 		}
 		else
 		{
+			mNumRays = 8;
+			mAlpha = 0.05f;
+			mATrousNumPasses = 4;
+
 			mFireflyClamp = 10.0f;
 			mOutlierScale = 10.0f;
 
+			mShowEmissiveSpheres = true;
+			mEmissiveInGI = true;
+			mEmissiveScale = 4.0f;
+
 			sun->mEnabled = false;
-			mSkyColor = glm::vec3(0.35f, 0.45f, 0.65f);
+			sun->mIntensity = 20.000f;
+			sun->mDiffuseColor = glm::vec3(1.000f, 0.950f, 0.850f);
+			SetSunAngles(97.000f, 74.500f);
+			mSunTarget = glm::vec3(0.000f, 6.000f, 0.000f);
+			mSunOrthoSize = 22.000f;
+			mSkyColor = glm::vec3(0.350f, 0.450f, 0.650f);
 			mSkyIntensity = 0.015f;
 			mExposure = 1.265f;
-			mGiStrength = 1.0f;
+			mGiStrength = 1.000f;
 
-			const auto& lamps = EnsurePointLightCount(1);
+			const auto& lamps = EnsurePointLightCount(2);
+
 			lamps[0]->mEnabled = true;
-			lamps[0]->mPosition = glm::vec3(-9.494f, 2.521f, -0.876f);
-			lamps[0]->mDiffuseColor = glm::vec3(1.0f, 0.97f, 0.85f);
-			lamps[0]->mRange = 10.0f;
-			lamps[0]->mIntensity = 1.5f;
-			lamps[0]->mLightSize = 1.0f;
-			lamps[0]->mKernelScale = 1.0f;
-			lamps[0]->mCastShadow = true;
+			lamps[0]->mPosition = glm::vec3(-8.000f, 1.500f, 3.800f);
+			lamps[0]->mDiffuseColor = glm::vec3(0.000f, 1.000f, 1.000f);
+			lamps[0]->mRange = 2.400f;
+			lamps[0]->mIntensity = 1.500f;
+			lamps[0]->mLightSize = 1.000f;
+			lamps[0]->mKernelScale = 1.000f;
+			lamps[0]->mCastShadow = false;
+			lamps[0]->mShadowStrength = 1.000f;
+
+			lamps[1]->mEnabled = true;
+			lamps[1]->mPosition = glm::vec3(-8.994f, 2.521f, -0.876f);
+			lamps[1]->mDiffuseColor = glm::vec3(1.000f, 0.970f, 0.850f);
+			lamps[1]->mRange = 10.000f;
+			lamps[1]->mIntensity = 1.500f;
+			lamps[1]->mLightSize = 1.000f;
+			lamps[1]->mKernelScale = 1.000f;
+			lamps[1]->mCastShadow = false;
+			lamps[1]->mShadowStrength = 1.000f;
+
+			mSphereBasePos = glm::vec3(0.0f, 1.5f, 3.8f);
+			mSphereTime = 0.0f;
+			mSphereLight = lamps[0];
 		}
 
 		ApplyCameraView(mSponzaView);

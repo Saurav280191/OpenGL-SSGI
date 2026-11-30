@@ -1,5 +1,7 @@
 #include "LightManager.h"
 #include "Application.h"
+#include "Factory.h"
+#include "Node.h"
 #include <string>
 
 #pragma region PointLight functions
@@ -26,8 +28,11 @@ PointLight::~PointLight()
 
 void PointLight::Initialize()
 {
-	mLightSphereGui.GetTransform()->SetScale(0.5f);
-	mLightSphereGui.Initialize();
+
+#if _DEBUG
+	mLightSphereGui = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::SPHERE, "LightGizmoSphere");
+	mLightSphereGui->GetTransform().SetScale(glm::vec3(0.5f));
+#endif
 
 	// Initialize mLightRadiusGuiMesh
 	{
@@ -83,10 +88,12 @@ void PointLight::Update(float _deltaTime)
 {
 	if (mShowGui && mEnabled)
 	{
-		mLightSphereGui.GetMesh()->GetMaterial()->SetAlbedoColor(mDiffuseColor * mIntensity);
-		mLightSphereGui.GetMesh()->GetMaterial()->SetOpacity(0.5f);
-		mLightSphereGui.GetTransform()->SetPosition(mPosition);
-		mLightSphereGui.Update(_deltaTime);
+		Material* material = mLightSphereGui->GetAttachedGameObject()->GetMesh()->GetMaterial();
+		material->SetAlbedoColor(mDiffuseColor * mIntensity);
+		material->SetOpacity(0.5f);
+
+		mLightSphereGui->GetTransform().SetPosition(mPosition);
+		mLightSphereGui->Update(_deltaTime);
 
 		mLightRadiusGuiMesh.GetMaterial()->SetAlbedoColor(mDiffuseColor * mIntensity);
 		mLightRadiusGuiTransform.SetPosition(mPosition);
@@ -120,7 +127,7 @@ void PointLight::RenderGizmo(const Ref<ShaderProgram>& _shaderProgram)
 {
 	if (mEnabled && mShowGui)
 	{
-		mLightSphereGui.Render(_shaderProgram);
+		mLightSphereGui->Render(_shaderProgram);
 	}
 }
 
@@ -136,7 +143,11 @@ void PointLight::RenderRadiusGizmo(const Ref<ShaderProgram>& _shaderProgram)
 
 void PointLight::Delete()
 {
-	mLightSphereGui.Delete();
+	if (mLightSphereGui)
+	{
+		mLightSphereGui->Delete();
+		mLightSphereGui = nullptr;
+	}
 	mLightRadiusGuiMesh.Delete();
 }
 
