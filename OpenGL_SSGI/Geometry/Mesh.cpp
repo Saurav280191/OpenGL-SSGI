@@ -126,7 +126,7 @@ void Mesh::Create(std::vector<Vertex>& _vertices, std::vector<GLuint>& _indices,
 
 void Mesh::Render(const Ref<ShaderProgram>& _shaderProgram, const std::vector<glm::mat4>& _modelMatrices)
 {
-	if (!mShow)
+	if (!mShow || mMaterial.opacity < 0.5f)
 	{
 		return;
 	}
