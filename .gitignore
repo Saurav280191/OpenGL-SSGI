@@ -41,6 +41,7 @@ ipch/
 
 # ---- Large assets ----
 OpenGL_SSGI/Resources/Models/sponza/
+OpenGL_SSGI/Resources/Models/breakfast_room/
 
 # ---- ImGui ----
 imgui.ini
