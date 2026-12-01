@@ -865,6 +865,10 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	case DebugView::DEPTH:
 		tex = mGBuffer.GetDepthTexture();
 		break;
+	
+	case DebugView::FINAL_GI:
+		tex = finalIndirect->GetColorTexture(0);
+		break;
 
 	default:
 		tex = finalIndirect->GetColorTexture(0); // final blurred GI
@@ -1048,12 +1052,12 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::SameLine();
 
 	const char* debugNames[] = {
-		"None", "Raw SSGI", "History", "Variance", "Motion", "Depth"
+	"None", "Raw SSGI", "History", "Variance", "Motion", "Depth", "Final GI"
 	};
 
 	if (ImGui::BeginCombo("Debug View", debugNames[(int)mDebugView]))
 	{
-		for (int i = 0; i < 6; i++)
+		for (int i = 0; i < 7; i++)
 		{
 			bool selected = (mDebugView == (DebugView)i);
 			if (ImGui::Selectable(debugNames[i], selected))

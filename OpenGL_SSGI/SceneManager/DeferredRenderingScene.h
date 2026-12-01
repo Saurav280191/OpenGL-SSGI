@@ -40,7 +40,8 @@ enum class DebugView
 	HISTORY,
 	VARIANCE,
 	MOTION,
-	DEPTH
+	DEPTH,
+	FINAL_GI
 };
 
 class DeferredRenderingScene : public Scene
