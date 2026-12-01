@@ -922,7 +922,7 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	// Use unlit shader for gizmos
 	mUnlitShaderProgram->Enable();
 
-	// Position the ImGui window at bottom-right with fixed width 300
+	// Position the ImGui window at bottom-left with fixed width 400
 	ImGuiIO& io = ImGui::GetIO();
 	const float margin = 0.0f;
 	ImVec2 windowPos = ImVec2(margin, io.DisplaySize.y - margin);

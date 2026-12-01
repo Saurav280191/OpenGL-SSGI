@@ -125,7 +125,7 @@ void SceneManager::RenderGUI()
 	ImGui::SetNextWindowPos(ImVec2(0, 0));
 	ImGui::SetNextWindowSize(ImVec2(400, Application::GetInstance()->GetWindowHeight() * 0.45f));
 	// Renders ImGui elements to select and manipulate light params
-	ImGui::Begin("Light Properties", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+	ImGui::Begin("Light Properties", nullptr, ImGuiWindowFlags_NoResize);
 	ImVec2 lightWindowSize = ImGui::GetWindowSize();
 	LightManager::GetInstance()->RenderGui();
 	ImGui::End();
