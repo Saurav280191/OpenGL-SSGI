@@ -244,7 +244,10 @@ void DeferredRenderingScene::Initialize()
 	FBAttachmentDesc motionDesc = { GL_RG16F, GL_RG, GL_HALF_FLOAT, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE };
 	mMotionSSGIFB.Initialize(mSsgiW, mSsgiH, { motionDesc }, 0);
 
-	mPointShadowMap.Initialize(1024);
+	for (int s = 0; s < kMaxPointShadows; s++)
+	{
+		mPointShadowMaps[s].Initialize(1024);
+	}
 
 	mScreenQuadNode = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::FULLSCREENQUAD, "ScreenSpaceQuad");
 
@@ -375,12 +378,27 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Point Shadow Pass");
 	mGpuProfiler.Begin(GpuPass::PointShadow);
 
-	for (auto& pointLight : LightManager::GetInstance()->GetPointLights())
+	const auto& shadowLights = LightManager::GetInstance()->GetPointLights();
+	mPointShadowSlots.assign(shadowLights.size(), -1);
+	int shadowSlot = 0;
+
+	for (size_t li = 0; li < shadowLights.size(); li++)
 	{
+		const Ref<PointLight>& pointLight = shadowLights[li];
+
 		if (!pointLight->mEnabled || !pointLight->mCastShadow)
 		{
 			continue;
 		}
+
+		if (shadowSlot >= kMaxPointShadows)
+		{
+			break;
+		}
+
+		PointShadowMap& shadowMap = mPointShadowMaps[shadowSlot];
+		mPointShadowSlots[li] = shadowSlot;
+		shadowSlot++;
 
 		float nearPlane = pointLight->mNearPlane;
 		float farPlane = pointLight->mFarPlane;
@@ -410,7 +428,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		// Render 6 faces
 		for (int i = 0; i < 6; i++)
 		{
-			mPointShadowMap.Bind(i);
+			shadowMap.Bind(i);
 
 			mPointShadowMappingShaderProgram->SetMat4(("u_ShadowMatrices[" + std::to_string(i) + "]").c_str(), shadowTransforms[i]);
 			mPointShadowMappingShaderProgram->SetInt("u_FaceIndex", i);
@@ -420,11 +438,10 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 			mSceneModel.first->Render(mPointShadowMappingShaderProgram);
 		}
 
-		// Restore state if needed
 		glEnable(GL_CULL_FACE);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-		mPointShadowMap.Unbind();
+		shadowMap.Unbind();
 	}
 
 	mGpuProfiler.End(GpuPass::PointShadow);
@@ -525,20 +542,25 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureDepth", 2, mGBuffer.GetDepthTexture());
 	mScreenSpaceRenderPassShaderProgram->SetTextureForUniformSampler("u_TextureMR_AO", 3, mGBuffer.GetSpecColorTexture());
 
-	// Point Shadow map
+	// Point shadow maps (one cubemap per shadow slot)
 	{
-		mScreenSpaceRenderPassShaderProgram->SetCubeMapForUniformSampler("u_PointShadowMap", 4, mPointShadowMap.GetCubemap());
+		mScreenSpaceRenderPassShaderProgram->SetCubeMapForUniformSampler("u_PointShadowMaps[0]", 4, mPointShadowMaps[0].GetCubemap());
+		mScreenSpaceRenderPassShaderProgram->SetCubeMapForUniformSampler("u_PointShadowMaps[1]", 7, mPointShadowMaps[1].GetCubemap());
 
-		for (auto& pointLight : LightManager::GetInstance()->GetPointLights())
+		const auto& pointLights = LightManager::GetInstance()->GetPointLights();
+		for (size_t li = 0; li < pointLights.size(); li++)
 		{
-			if (!pointLight->mEnabled || !pointLight->mCastShadow)
-			{
-				continue;
-			}
+			int slot = mPointShadowSlots[li];
+			std::string base = "u_PointLights[" + std::to_string(li) + "].";
+			mScreenSpaceRenderPassShaderProgram->SetInt((base + "shadowIndex").c_str(), slot);
 
-			mScreenSpaceRenderPassShaderProgram->SetFloat("u_FarPlane", pointLight->mFarPlane);
-			mScreenSpaceRenderPassShaderProgram->SetFloat("u_LightSize", pointLight->mLightSize);
-			mScreenSpaceRenderPassShaderProgram->SetFloat("u_KernelScale", pointLight->mKernelScale);
+			if (slot >= 0)
+			{
+				std::string sb = "u_PointShadows[" + std::to_string(slot) + "].";
+				mScreenSpaceRenderPassShaderProgram->SetFloat((sb + "farPlane").c_str(), pointLights[li]->mFarPlane);
+				mScreenSpaceRenderPassShaderProgram->SetFloat((sb + "lightSize").c_str(), pointLights[li]->mLightSize);
+				mScreenSpaceRenderPassShaderProgram->SetFloat((sb + "kernelScale").c_str(), pointLights[li]->mKernelScale);
+			}
 		}
 	}
 
@@ -1453,7 +1475,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			lamps[0]->mIntensity = 1.500f;
 			lamps[0]->mLightSize = 1.000f;
 			lamps[0]->mKernelScale = 1.000f;
-			lamps[0]->mCastShadow = false;
+			lamps[0]->mCastShadow = true;
 			lamps[0]->mShadowStrength = 1.000f;
 
 			lamps[1]->mEnabled = true;
@@ -1463,7 +1485,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 			lamps[1]->mIntensity = 1.500f;
 			lamps[1]->mLightSize = 1.000f;
 			lamps[1]->mKernelScale = 1.000f;
-			lamps[1]->mCastShadow = false;
+			lamps[1]->mCastShadow = true;
 			lamps[1]->mShadowStrength = 1.000f;
 
 			mSphereBasePos = glm::vec3(0.0f, 1.5f, 3.8f);

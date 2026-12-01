@@ -223,7 +223,10 @@ private:
 	glm::mat4		mSunViewProj		= glm::mat4(1.0f);
 	
 	// Point shadow
-	PointShadowMap	mPointShadowMap;
+	static const int	kMaxPointShadows = 2;
+	PointShadowMap		mPointShadowMaps[kMaxPointShadows];
+	std::vector<int>	mPointShadowSlots;
+
 	float			mMaxShadowRadius = 0.05f;
 
 	float			mSpecularScale = 1.0f;

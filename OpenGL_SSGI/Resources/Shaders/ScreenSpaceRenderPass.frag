@@ -29,17 +29,24 @@ struct PointLight
 
     int     castShadow;
     float   shadowStrength;
+    int     shadowIndex;
 };
 
 uniform int u_NumPointLights;
 uniform PointLight u_PointLights[MAX_POINT_LIGHTS];
 
-// Point light shadow
-uniform samplerCube u_PointShadowMap;
-uniform float       u_FarPlane;
-uniform float       u_LightSize;
-uniform float       u_KernelScale;
-uniform float       u_MaxShadowRadius;
+#define MAX_POINT_SHADOWS 2
+
+struct PointLightShadow
+{
+    float farPlane;
+    float lightSize;
+    float kernelScale;
+};
+
+uniform samplerCube         u_PointShadowMaps[MAX_POINT_SHADOWS];
+uniform PointLightShadow    u_PointShadows[MAX_POINT_SHADOWS];
+uniform float               u_MaxShadowRadius;
 
 // Directional lights
 const int MAX_DIRECTIONAL_LIGHTS = 4;
@@ -92,7 +99,7 @@ vec2 VogelDisk(int i, int count, float rotation)
 
 float ComputePointShadowPCF(vec3 worldPos, PointLight light)
 {
-    if (light.castShadow == 0)
+    if (light.shadowIndex < 0)
     {
         return 0.0;
     }
@@ -100,27 +107,29 @@ float ComputePointShadowPCF(vec3 worldPos, PointLight light)
     vec3  LtoFrag     = worldPos - light.position;
     float currentDist = length(LtoFrag);
     vec3  dir         = normalize(LtoFrag);
+    
+    PointLightShadow s = u_PointShadows[light.shadowIndex];
 
     vec3 up        = abs(dir.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 tangent   = normalize(cross(up, dir));
     vec3 bitangent = cross(dir, tangent);
-
-    float diskRadius = u_LightSize * (currentDist / light.range) * u_KernelScale;
+    
+    float diskRadius = s.lightSize * (currentDist / light.range) * s.kernelScale;
     diskRadius = min(diskRadius, u_MaxShadowRadius);
-
+    
     float bias = max(0.05 * (1.0 - clamp(light.shadowStrength, 0.0, 1.0)), 0.005);
-
+    
     int   samples  = 64;
     float rotation = InterleavedGradientNoise(gl_FragCoord.xy) * 6.28318530718;
     float shadow   = 0.0;
-
+    
     for (int i = 0; i < samples; ++i)
     {
         vec2 offset    = VogelDisk(i, samples, rotation) * diskRadius;
         vec3 sampleDir = normalize(dir + tangent * offset.x + bitangent * offset.y);
-
-        float closestDepth = texture(u_PointShadowMap, sampleDir).r * u_FarPlane;
-
+    
+        float closestDepth = texture(u_PointShadowMaps[light.shadowIndex], sampleDir).r * s.farPlane;
+    
         if (currentDist - bias > closestDepth)
         {
             shadow += 1.0;
