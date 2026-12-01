@@ -119,7 +119,7 @@ float ComputePointShadowPCF(vec3 worldPos, PointLight light)
     
     float bias = max(0.05 * (1.0 - clamp(light.shadowStrength, 0.0, 1.0)), 0.005);
     
-    int   samples  = 64;
+    int   samples  = 32;
     float rotation = InterleavedGradientNoise(gl_FragCoord.xy) * 6.28318530718;
     float shadow   = 0.0;
     

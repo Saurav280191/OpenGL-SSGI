@@ -109,9 +109,9 @@ private:
 	// Shader for Tone mapping the output
 	Ref<ShaderProgram> mTonemapShaderProgram;
 
-	Ref<Node> mScreenQuadNode;
-	Ref<Node> mEmissiveSphere;
-	bool mShowEmissiveSpheres;
+	Ref<Node>	mScreenQuadNode;
+	Ref<Node>	mEmissiveSphere;
+	bool		mShowEmissiveSpheres;
 
 	std::pair<Ref<Node>, Ref<Model>> mSponzaModel;
 	std::pair<Ref<Node>, Ref<Model>> mCornellModel;
@@ -227,11 +227,11 @@ private:
 	PointShadowMap		mPointShadowMaps[kMaxPointShadows];
 	std::vector<int>	mPointShadowSlots;
 
-	float			mMaxShadowRadius = 0.05f;
+	float	mMaxShadowRadius = 0.05f;
 
-	float			mSpecularScale = 1.0f;
-	float			mEmissiveScale = 1.0f;
-	bool			mEmissiveInGI = false;
+	float	mSpecularScale = 1.0f;
+	float	mEmissiveScale = 1.0f;
+	bool	mEmissiveInGI = false;
 
 	DebugView mDebugView = DebugView::NONE;
 
@@ -276,4 +276,12 @@ private:
 	bool mBloomEnabled = true;
 	float mBloomStrength = 0.04f;
 	float mBloomFilterRadius = 0.005f;
+
+	struct PointShadowCache
+	{
+		PointLight* light = nullptr;
+		glm::vec3 position = glm::vec3(0.0f);
+		float farPlane = -1.0f;
+	};
+	PointShadowCache mPointShadowCache[kMaxPointShadows];
 };

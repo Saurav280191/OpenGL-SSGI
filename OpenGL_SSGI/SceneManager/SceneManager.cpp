@@ -106,7 +106,7 @@ void SceneManager::RenderGUI()
 	ImGui::SetNextWindowPos(ImVec2((float)Application::GetInstance()->GetWindowWidth() - settingsWidth, 0.0f), ImGuiCond_Always);
 	ImGui::SetNextWindowSize(ImVec2(settingsWidth, 0.0f), ImGuiCond_Always);
 
-	ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+	ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 	{
 		ImGui::Text("%.3f ms/frame (%.1f FPS)", 1000.0f / ImGui::GetIO().Framerate, ImGui::GetIO().Framerate);
 		ImGui::SameLine(250.0f);
@@ -123,9 +123,9 @@ void SceneManager::RenderGUI()
 	ImGui::End();
 
 	ImGui::SetNextWindowPos(ImVec2(0, 0));
-	ImGui::SetNextWindowSize(ImVec2(300, Application::GetInstance()->GetWindowHeight() * 0.5f));
+	ImGui::SetNextWindowSize(ImVec2(400, Application::GetInstance()->GetWindowHeight() * 0.45f));
 	// Renders ImGui elements to select and manipulate light params
-	ImGui::Begin("Light Properties", nullptr, ImGuiWindowFlags_NoResize);
+	ImGui::Begin("Light Properties", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
 	ImVec2 lightWindowSize = ImGui::GetWindowSize();
 	LightManager::GetInstance()->RenderGui();
 	ImGui::End();

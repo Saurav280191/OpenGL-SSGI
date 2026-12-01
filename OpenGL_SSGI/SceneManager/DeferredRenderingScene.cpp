@@ -400,6 +400,16 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		mPointShadowSlots[li] = shadowSlot;
 		shadowSlot++;
 
+		// PointShadowCache for static point light
+		PointShadowCache& cache = mPointShadowCache[mPointShadowSlots[li]];
+		if (cache.light == pointLight.get() && cache.position == pointLight->mPosition && cache.farPlane == pointLight->mFarPlane)
+		{
+			continue;
+		}
+		cache.light = pointLight.get();
+		cache.position = pointLight->mPosition;
+		cache.farPlane = pointLight->mFarPlane;
+
 		float nearPlane = pointLight->mNearPlane;
 		float farPlane = pointLight->mFarPlane;
 
@@ -915,12 +925,12 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	// Position the ImGui window at bottom-right with fixed width 300
 	ImGuiIO& io = ImGui::GetIO();
 	const float margin = 0.0f;
-	ImVec2 windowPos = ImVec2(io.DisplaySize.x - margin, io.DisplaySize.y - margin);
-	ImVec2 windowPivot = ImVec2(1.0f, 1.0f); // Bottom-right pivot
+	ImVec2 windowPos = ImVec2(margin, io.DisplaySize.y - margin);
+	ImVec2 windowPivot = ImVec2(0.0f, 1.0f);
 
 	ImGui::SetNextWindowPos(windowPos, ImGuiCond_Always, windowPivot);
 	ImGui::SetNextWindowSize(ImVec2(400.0f, 0.0f), ImGuiCond_Always);
-	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse;
+	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoMove;
 
 	ImGui::Begin("SSGI", nullptr, windowFlags);
 
@@ -1288,6 +1298,11 @@ void DeferredRenderingScene::ReseedTemporalHistory()
 
 void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 {
+	for (PointShadowCache& cache : mPointShadowCache)
+	{
+		cache = PointShadowCache();
+	}
+
 	mFramesSinceReset = 0;
 	mPresetFade = -0.3f;
 	mActivePreset = _preset;
