@@ -152,6 +152,7 @@ DeferredRenderingScene::~DeferredRenderingScene()
 void DeferredRenderingScene::Initialize()
 {
 	mGpuProfiler.Initialize();
+	mGpuName = (const char*)glGetString(GL_RENDERER);
 
 	// Load shaders
 	mUnlitShaderProgram = ShaderLoader::CreateProgram("UnlitShaderProgram",
@@ -1200,6 +1201,8 @@ void DeferredRenderingScene::RenderSettingsGui()
 
 	if (ImGui::CollapsingHeader("GPU Timings", ImGuiTreeNodeFlags_DefaultOpen))
 	{
+		ImGui::Text("GPU: %s", mGpuName.c_str());
+
 		ImGui::Text("Resolution: %dx%d (SSGI %dx%d)",
 			Application::GetInstance()->GetWindowWidth(),
 			Application::GetInstance()->GetWindowHeight(), mSsgiW, mSsgiH);

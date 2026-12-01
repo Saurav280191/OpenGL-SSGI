@@ -162,6 +162,7 @@ private:
 	FrameBuffer* mPong = nullptr;
 
 	GpuProfiler mGpuProfiler;
+	std::string mGpuName;
 
 	// SSGI Pass Params
 	bool	mGiEnabled = true;
