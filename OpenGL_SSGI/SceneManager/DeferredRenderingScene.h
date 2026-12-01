@@ -251,7 +251,7 @@ private:
 	float mPathDuration = 8.0f;
 
 	// Animate emissive sphere variables
-	float mSphereAmplitude = 8.0f;
+	float mSphereAmplitude = 10.0f;
 	float mSphereSpeed = 0.3f;
 	Ref<PointLight> mSphereLight;
 	glm::vec3 mSphereBasePos = glm::vec3(0.0f);
