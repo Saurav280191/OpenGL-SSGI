@@ -63,6 +63,7 @@ mPrevInvViewProjMatrix(glm::mat4(1.0f)),
 mPing(nullptr),
 mPong(nullptr),
 mDebugView(DebugView::NONE),
+mDepthRange(5.0f),
 // Common
 mSSGIResolutionScale(0.5f),
 mCameraCutThreshold(2.0f),
@@ -1335,6 +1336,8 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 
 	if (_preset == ScenePreset::CORNELL)
 	{
+		mDepthRange = 5.0f;
+
 		mSceneModel = mCornellModel;
 		mBloomStrength = 0.06f;
 
@@ -1373,6 +1376,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 	}
 	else if (_preset == ScenePreset::BREAKFAST_ROOM_DAY || _preset == ScenePreset::BREAKFAST_ROOM_NIGHT)
 	{
+		mDepthRange = 10.0f;
 		bool night = (_preset == ScenePreset::BREAKFAST_ROOM_NIGHT);
 
 		mSceneModel = mBreakfastRoomModel;
@@ -1445,6 +1449,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 	}
 	else
 	{
+		mDepthRange = 30.0f;
 		mSceneModel = mSponzaModel;
 
 		mSpecularScale = 1.0f;
