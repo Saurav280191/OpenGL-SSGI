@@ -75,6 +75,7 @@ void Sphere::Initialize(int _numInstances)
         }
     }
 
+    mMesh->ComputeTangents(vertices, indices);
     mMesh->Create(vertices, indices, _numInstances);
 }
 
