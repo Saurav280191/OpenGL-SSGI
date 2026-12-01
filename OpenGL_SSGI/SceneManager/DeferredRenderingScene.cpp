@@ -1376,7 +1376,7 @@ void DeferredRenderingScene::ApplyScenePreset(ScenePreset _preset)
 	}
 	else if (_preset == ScenePreset::BREAKFAST_ROOM_DAY || _preset == ScenePreset::BREAKFAST_ROOM_NIGHT)
 	{
-		mDepthRange = 10.0f;
+		mDepthRange = 14.5f;
 		bool night = (_preset == ScenePreset::BREAKFAST_ROOM_NIGHT);
 
 		mSceneModel = mBreakfastRoomModel;
