@@ -284,4 +284,6 @@ private:
 		float farPlane = -1.0f;
 	};
 	PointShadowCache mPointShadowCache[kMaxPointShadows];
+
+	bool mScreenshotRequested = false;
 };

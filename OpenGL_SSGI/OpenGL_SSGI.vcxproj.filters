@@ -118,6 +118,9 @@
       <Filter>Components</Filter>
     </ClCompile>
     <ClCompile Include="ThirdPartyImpl.cpp" />
+    <ClCompile Include="Utility\Screenshot.cpp">
+      <Filter>Utlity</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Core">
@@ -259,6 +262,9 @@
       <Filter>Components</Filter>
     </ClInclude>
     <ClInclude Include="Utility\GpuProfiler.h">
+      <Filter>Utlity</Filter>
+    </ClInclude>
+    <ClInclude Include="Utility\Screenshot.h">
       <Filter>Utlity</Filter>
     </ClInclude>
   </ItemGroup>

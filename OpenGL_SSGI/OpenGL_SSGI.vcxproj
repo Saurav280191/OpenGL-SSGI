@@ -210,6 +210,7 @@ echo Done.</Command>
       <BasicRuntimeChecks Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Default</BasicRuntimeChecks>
       <DebugInformationFormat Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">EditAndContinue</DebugInformationFormat>
     </ClCompile>
+    <ClCompile Include="Utility\Screenshot.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Application.h" />
@@ -248,6 +249,7 @@ echo Done.</Command>
     <ClInclude Include="SceneManager\Scene.h" />
     <ClInclude Include="SceneManager\SceneManager.h" />
     <ClInclude Include="Utility\GpuProfiler.h" />
+    <ClInclude Include="Utility\Screenshot.h" />
     <ClInclude Include="Utility\Utility.h" />
   </ItemGroup>
   <ItemGroup>

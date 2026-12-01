@@ -9,6 +9,7 @@
 #include "DeferredRenderingScene.h"
 #include "Utility.h"
 #include "Application.h"
+#include "Screenshot.h"
 
 #define NUM_INSTANCES 30
 
@@ -914,6 +915,12 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	glPopDebugGroup();
 #pragma endregion
 	
+	if (mScreenshotRequested)
+	{
+		SaveScreenshot(w, h);
+		mScreenshotRequested = false;
+	}
+
 	mFramesSinceReset++;
 }
 
@@ -1184,6 +1191,7 @@ void DeferredRenderingScene::RenderSettingsGui()
 		ImGui::Text("K / L           : Set camera path start / end");
 		ImGui::Text("P               : Play camera path");
 		ImGui::Text("F1              : Show/Hide UI");
+		ImGui::Text("F2              : Screenshot (no UI)");
 	}
 
 	if (ImGui::CollapsingHeader("GPU Timings", ImGuiTreeNodeFlags_DefaultOpen))
@@ -1260,6 +1268,10 @@ void DeferredRenderingScene::KeyCallback(int _key, int _action)
 	else if (_key == GLFW_KEY_P)
 	{
 		mPathTime = 0.0f;
+	}
+	else if (_key == GLFW_KEY_F2)
+	{
+		mScreenshotRequested = true;
 	}
 }
 
