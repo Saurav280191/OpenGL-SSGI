@@ -39,7 +39,6 @@ enum class DebugView
 	RAWSSGI,
 	HISTORY,
 	VARIANCE,
-	MOTION,
 	DEPTH,
 	FINAL_GI
 };
@@ -236,6 +235,7 @@ private:
 	bool	mEmissiveInGI = false;
 
 	DebugView mDebugView = DebugView::NONE;
+	float mDepthRange = 30.0f;
 
 	int mSsgiW;
 	int mSsgiH;

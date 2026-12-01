@@ -1,7 +1,7 @@
 /***
  * SSGI Demo - Real-time Screen-Space Global Illumination (OpenGL 4.6)
  * File        : GeometryPass.frag
- * Description : Author : Saurav Sikarwar
+ * Description : Writes normals, albedo, metallic/roughness/AO and emissive to the G-buffer, with alpha cutout
  * Author      : Saurav Sikarwar
  * Contact     : sauravsikarwar28@hotmail.com
  * Copyright (c) 2026 Saurav Sikarwar. Licensed under the MIT License (see LICENSE).

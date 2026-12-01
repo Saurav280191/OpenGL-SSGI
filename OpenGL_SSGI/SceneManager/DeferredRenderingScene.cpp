@@ -842,6 +842,10 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 	mFinalCompositeShader->SetBool("u_EmissiveInGI", mEmissiveInGI);
 	mFinalCompositeShader->SetTextureForUniformSampler("u_Emissive", 2, mGBuffer.GetEmissiveTexture());
 	mFinalCompositeShader->SetFloat("u_EmissiveScale", mEmissiveScale);
+	mFinalCompositeShader->SetInt("u_DebugDepth", mDebugView == DebugView::DEPTH ? 1 : 0);
+	mFinalCompositeShader->SetFloat("u_Near", _camera->GetNearClip());
+	mFinalCompositeShader->SetFloat("u_Far", _camera->GetFarClip());
+	mFinalCompositeShader->SetFloat("u_DepthRange", mDepthRange);
 
 	GLuint tex = 0;
 
@@ -856,11 +860,7 @@ void DeferredRenderingScene::Render(const Ref<Camera>& _camera)
 		break;
 
 	case DebugView::VARIANCE:
-		tex = GetCurrentVarianceFB().GetColorTexture(2);   // variance attachment
-		break;
-
-	case DebugView::MOTION:
-		tex = mGBuffer.GetMotionTexture();
+		tex = GetCurrentVarianceFB().GetColorTexture(2);
 		break;
 
 	case DebugView::DEPTH:
@@ -1053,12 +1053,12 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 	ImGui::SameLine();
 
 	const char* debugNames[] = {
-	"None", "Raw SSGI", "History", "Variance", "Motion", "Depth", "Final GI"
+	"None", "Raw SSGI", "History", "Variance", "Depth", "Final GI"
 	};
 
 	if (ImGui::BeginCombo("Debug View", debugNames[(int)mDebugView]))
 	{
-		for (int i = 0; i < 7; i++)
+		for (int i = 0; i < 6; i++)
 		{
 			bool selected = (mDebugView == (DebugView)i);
 			if (ImGui::Selectable(debugNames[i], selected))
@@ -1073,6 +1073,11 @@ void DeferredRenderingScene::RenderGui(const Ref<Camera>& _camera)
 		ImGui::EndCombo();
 	}
 	ImGui::EndGroup();
+
+	if (mDebugView == DebugView::DEPTH)
+	{
+		ImGui::SliderFloat("Depth Range", &mDepthRange, 1.0f, 100.0f, "%.1f");
+	}
 
 	ImGui::Spacing();
 	ImGui::TextDisabled("Tip: Use lower Rays/Steps for faster performance.\nIncrease A-Trous passes to reduce residual noise.");

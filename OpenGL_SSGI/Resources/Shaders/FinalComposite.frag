@@ -18,6 +18,11 @@ uniform float       u_EmissiveScale;
 
 uniform int u_EmissiveInGI;
 
+uniform int   u_DebugDepth;
+uniform float u_Near;
+uniform float u_Far;
+uniform float u_DepthRange;
+
 in vec2 v_TexCoord;
 
 out vec3 FragColor;
@@ -29,6 +34,15 @@ void main()
 
     if (u_DebugView != 0)
     {
+        if (u_DebugDepth == 1)
+        {
+            float zNdc = indirect.r * 2.0 - 1.0;
+            float linearZ = (2.0 * u_Near * u_Far) / (u_Far + u_Near - zNdc * (u_Far - u_Near));
+            float v = 1.0 - clamp(linearZ / u_DepthRange, 0.0, 1.0);
+            FragColor = vec3(v);
+            return;
+        }
+
         FragColor = clamp(indirect, 0.0, 1.0);
         return;
     }
