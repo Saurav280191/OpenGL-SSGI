@@ -28,11 +28,8 @@ PointLight::~PointLight()
 
 void PointLight::Initialize()
 {
-
-#if _DEBUG
 	mLightSphereGui = Factory::GetInstance()->InstantiatePrimitive(PrimitiveType::SPHERE, "LightGizmoSphere");
 	mLightSphereGui->GetTransform().SetScale(glm::vec3(0.5f));
-#endif
 
 	// Initialize mLightRadiusGuiMesh
 	{
