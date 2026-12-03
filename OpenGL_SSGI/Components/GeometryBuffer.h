@@ -1,7 +1,7 @@
 /***
  * SSGI Demo - Real-time Screen-Space Global Illumination (OpenGL 4.6)
  * File        : GeometryBuffer.h
- * Description : Author : Saurav Sikarwar
+ * Description : G-buffer setup: normal, albedo, metallic/roughness/AO, depth, motion and emissive targets
  * Author      : Saurav Sikarwar
  * Contact     : sauravsikarwar28@hotmail.com
  * Copyright (c) 2026 Saurav Sikarwar. Licensed under the MIT License (see LICENSE).

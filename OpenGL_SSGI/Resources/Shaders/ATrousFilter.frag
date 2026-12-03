@@ -35,7 +35,6 @@ in vec2 v_TexCoord;
 out vec3 FragColor;
 
 // 1D B3-spline weights. 2D weight = k[|x|] * k[|y|]
-// (same as the old 5x5 /256 table, just smaller)
 const float kWeights[3] = float[](3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
 
 float Luminance(vec3 c)

@@ -98,7 +98,7 @@ private:
 	Ref<ShaderProgram> mSSGIShaderProgram;
 	// Shader to do temporal accumulation and filter noise
 	Ref<ShaderProgram> mTemporalShaderProgram;
-	// Shader to do tone mapping of the color output from temporal shader 
+	// Composites direct + indirect + emissive into the HDR buffer
 	Ref<ShaderProgram> mFinalCompositeShader;
 	// Shader for A-Trous filter 
 	Ref<ShaderProgram> mATrousShaderProgram;
@@ -241,7 +241,7 @@ private:
 	int mSsgiH;
 
 	CameraView mCornellView = { glm::vec3(0.0f, 1.0f, 2.74f), glm::vec3(0.0f) };
-	CameraView mSponzaView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };;
+	CameraView mSponzaView = { glm::vec3(-11.334f, 2.770f, 0.893f), glm::vec3(-5.277f, -67.278f, 0.000f) };
 	CameraView mBreakfastRoomView = { glm::vec3(-4.076f, 3.166f, 6.274f), glm::vec3(-5.951f, -32.415f, 0.000f) };
 
 	// Camera animation variables

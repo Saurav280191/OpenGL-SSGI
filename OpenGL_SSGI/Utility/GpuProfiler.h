@@ -121,6 +121,8 @@ public:
 		return names[(int)_pass];
 	}
 
+	static_assert(kPassCount == 12, "Update GetName() when adding passes");
+
 private:
 	static constexpr float kSmoothing = 0.1f;
 
