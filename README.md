@@ -175,6 +175,10 @@ Screen-space GI only knows what is on screen. Known limitations, shown honestly:
 - **Cornell box** from the [Computer Graphics Archive](https://casual-effects.com/data/) by Morgan McGuire.
 - **Libraries:** GLFW, GLEW, GLM, Dear ImGui, ImGuizmo, stb_image, stb_image_write, tinyobjloader, tinygltf
 
+## Acknowledgements
+
+This project began as my capstone research at Media Design School (Auckland), with guidance from Samah Hassan Aly Abd El Maksoud. I have since extended it independently with new scenes, denoising, bloom, and GPU profiling.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
