@@ -183,4 +183,4 @@ This project began as my capstone research at Media Design School (Auckland), wi
 
 MIT — see [LICENSE](LICENSE).
 
-**Author:** Saurav Sikarwar · [LinkedIn](https://www.linkedin.com/in/sauravsikarwar/) · [Portfolio](https://www.sauravsikarwar.in)
+**Author:** Saurav Sikarwar · [LinkedIn](https://www.linkedin.com/in/sauravsikarwar/) · [GitHub](https://github.com/Saurav280191)
